@@ -260,7 +260,8 @@ async function learnerContext(
   let weakest = 101;
   const progress = await db().collection(`users/${uid}/lessonProgress`).limit(40).get();
   for (const doc of progress.docs) {
-    const score = doc.data().lastScore ?? doc.data().score;
+    const data = doc.data() as Record<string, unknown>;
+    const score = data.lastScore ?? data.score;
     if (typeof score === "number" && score < 70 && score < weakest) {
       weakest = score;
       weakLesson = doc.id;

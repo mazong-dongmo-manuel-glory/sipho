@@ -88,7 +88,7 @@ export function parseYahooSpark(raw: unknown): {
   for (const row of result) {
     if (!row || typeof row !== "object") continue;
     const response = (row as { response?: unknown }).response;
-    const first = Array.isArray(response) ? response[0] : null;
+    const first: unknown = Array.isArray(response) ? response[0] : null;
     const meta =
       first && typeof first === "object"
         ? (first as { meta?: Record<string, unknown> }).meta
@@ -133,15 +133,15 @@ export async function writeUniversalFx(extraCurrencies: string[] = []): Promise<
     asOf = yahoo.asOf;
   }
   if (frankfurter) {
-    const missing = wanted.filter((code) => code !== "USD" && rates[code] == null);
+    const missing = wanted.filter((code) => code !== "USD" && rates[code] === undefined);
     if (!yahoo) {
       Object.assign(rates, frankfurter.rates);
       source = "Frankfurter (ECB)";
       asOf = frankfurter.asOf;
-    } else if (missing.some((code) => frankfurter.rates[code] != null)) {
+    } else if (missing.some((code) => frankfurter.rates[code] !== undefined)) {
       for (const code of missing) {
         const rate = frankfurter.rates[code];
-        if (rate != null) rates[code] = rate;
+        if (rate !== undefined) rates[code] = rate;
       }
       source = "Yahoo Finance, Frankfurter (ECB)";
       asOf = asOf ?? frankfurter.asOf;

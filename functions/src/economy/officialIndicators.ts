@@ -57,7 +57,7 @@ export function parseWorldBankPayload(
     const date = typeof record.date === "string" ? record.date.trim() : "";
     const decimals = typeof record.decimal === "number" ? record.decimal : 1;
     const value = roundPercent(record.value, decimals);
-    if (value == null || !date) continue;
+    if (value === null || !date) continue;
     out.push({ code, indicator: indicator(key, value, date, `World Bank ${seriesId}`) });
   }
   return out;
@@ -73,14 +73,14 @@ export function parseBankOfCanadaPolicy(raw: unknown): OfficialIndicator | null 
   if (!raw || typeof raw !== "object") return null;
   const observations = (raw as { observations?: unknown }).observations;
   if (!Array.isArray(observations) || observations.length === 0) return null;
-  const latest = observations[0];
+  const latest: unknown = observations[0];
   if (!latest || typeof latest !== "object") return null;
   const row = latest as Record<string, unknown>;
   const date = typeof row.d === "string" ? row.d.trim() : "";
   const point = row[BOC_POLICY_SERIES];
   if (!point || typeof point !== "object") return null;
   const value = roundPercent((point as { v?: unknown }).v, 2);
-  if (value == null || !date) return null;
+  if (value === null || !date) return null;
   return indicator("policy_rate", value, date, `Bank of Canada ${BOC_POLICY_SERIES}`);
 }
 
@@ -98,7 +98,7 @@ export function parseEcbPolicyCsv(csv: string): OfficialIndicator | null {
   const row = splitCsv(lines[1]);
   const date = (row[dateIdx] ?? "").trim();
   const value = roundPercent(row[valueIdx], 2);
-  if (value == null || !date) return null;
+  if (value === null || !date) return null;
   return indicator("policy_rate", value, date, "ECB deposit facility rate");
 }
 
@@ -194,7 +194,7 @@ export async function writeOfficialEconomy(codes: string[]): Promise<string[]> {
     if (!allowed.has(code) || items.length === 0) continue;
     const ordered = order
       .map((key) => items.find((item) => item.key === key))
-      .filter((item): item is OfficialIndicator => item != null);
+      .filter((item): item is OfficialIndicator => item !== undefined);
     const summary = summaryFor(ordered);
     if (!summary) continue;
     await db.doc(`economy/${code}`).set(
@@ -222,7 +222,7 @@ export async function refreshOfficialSummaries(codes: string[]): Promise<string[
     const ref = db.doc(`economy/${code}`);
     const snap = await ref.get();
     const data = snap.data();
-    const raw = data?.indicators;
+    const raw: unknown = data?.indicators;
     if (!raw || typeof raw !== "object") continue;
     const items: OfficialIndicator[] = [];
     for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -307,7 +307,7 @@ function splitCsv(line: string): string[] {
   return cells;
 }
 
-async function fetchJson(url: string): Promise<unknown | null> {
+async function fetchJson(url: string): Promise<unknown> {
   try {
     const response = await fetch(url, { headers: { Accept: "application/json" } });
     if (!response.ok) {
