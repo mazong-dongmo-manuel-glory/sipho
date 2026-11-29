@@ -71,7 +71,11 @@ class ReceiptScanService {
         .parseReceipt(storagePath: storagePath);
 
     if (result['status'] == 'error') {
-      throw StateError(result['message']?.toString() ?? 'parse failed');
+      debugPrint('[scan] server parseReceipt failed: ${result['message']}');
+      return ParsedReceipt(
+        isReceipt: true,
+        storagePath: storagePath,
+      );
     }
 
     return ParsedReceipt.fromModelJson({

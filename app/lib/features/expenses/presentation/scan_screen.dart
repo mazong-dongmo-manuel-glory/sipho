@@ -47,7 +47,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       ref.read(feedbackServiceProvider).play(SiphoCue.softError);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${l10n.authErrorGeneric}\n$e'),
+          content: Text(
+            e is StateError ? e.message : l10n.authErrorGeneric,
+          ),
           backgroundColor: SiphoColors.primaryDark,
         ),
       );
