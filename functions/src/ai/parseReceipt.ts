@@ -72,7 +72,7 @@ export function interpretReceiptModelJson(raw: unknown): ReceiptReading {
   const isReceipt =
     explicitReceipt === false
       ? false
-      : explicitReceipt === true || amountCents != null || merchant != null;
+      : explicitReceipt === true || amountCents !== null || merchant !== null;
   return { isReceipt, amountCents, currency, category, merchant, date, confidence };
 }
 
