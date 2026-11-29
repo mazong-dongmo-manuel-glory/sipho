@@ -366,6 +366,37 @@ export function wholeUnits(cents: number): number {
   return Math.round(cents / 100);
 }
 
+/** Amount the learner should read: "2 500 FCFA" or "2500 CAD". Never "cents". */
+export function speakableAmount(cents: number, currency: string): string {
+  const units = wholeUnits(cents);
+  const code = currency.trim().toUpperCase();
+  if (code === "XAF" || code === "XOF") {
+    return `${new Intl.NumberFormat("fr-FR").format(units)} FCFA`;
+  }
+  return `${units} ${code || "CAD"}`;
+}
+
+const MINOR_UNIT_AMOUNT =
+  /(\d{1,3}(?:[\s\u00a0\u202f]\d{3})+|\d+)\s*(?:de\s+)?(?:centimes?|cents)\b/gi;
+
+/** Turns "999 000 centimes" into the learner's currency. Stored advice can still say centimes. */
+export function rewriteSpokenMoney(text: string, currency: string): string {
+  const million = speakableAmount(1_000_000, currency);
+  let out = text.replace(/\bun million de centimes\b/gi, million);
+  out = out.replace(MINOR_UNIT_AMOUNT, (full, raw: string) => {
+    const cents = Number(String(raw).replace(/[^\d]/g, ""));
+    if (!Number.isFinite(cents)) return full;
+    return speakableAmount(cents, currency);
+  });
+  return out;
+}
+
+export function promptCurrencyRule(currency: string): string {
+  const code = currency.trim().toUpperCase();
+  const label = code === "XAF" || code === "XOF" ? "FCFA" : code || "the user's currency";
+  return `Speak only in ${label}, matching the learner's country currency. NEVER say "cents", "centimes", or any minor unit. Amounts below are already expressed in ${label}.`;
+}
+
 export function formatMoney(cents: number, currency: string, locale: AdviceLocale): string {
   try {
     return new Intl.NumberFormat(locale === "fr" ? "fr-CA" : "en-CA", {
@@ -388,7 +419,7 @@ function categoryName(category: string, locale: AdviceLocale): string {
  */
 export function adviceFacts(focus: AdviceFocus, ctx: AdviceContext): string[] {
   const facts: string[] = [];
-  const money = (cents: number): string => `${wholeUnits(cents)} ${ctx.currency}`;
+  const money = (cents: number): string => speakableAmount(cents, ctx.currency);
   switch (focus) {
     case "budget_over":
       if (ctx.remainingCents !== null) {

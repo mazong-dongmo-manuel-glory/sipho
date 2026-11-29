@@ -54,6 +54,9 @@ class Expense {
     );
   }
 
+  /// Montant dans la devise principale. Les totaux ne mélangent pas les devises saisies.
+  int get mainCents => amountMainCents ?? amount.cents;
+
   Map<String, dynamic> toFirestore({required String mainCurrency}) {
     final d =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';

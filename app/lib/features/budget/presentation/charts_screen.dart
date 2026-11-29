@@ -41,7 +41,7 @@ class _Hub extends ConsumerWidget {
     var cents = 0;
     for (final e in expenses) {
       if (e.date.year == month.year && e.date.month == month.month) {
-        cents += e.amountMainCents ?? e.amount.cents;
+        cents += e.mainCents;
       }
     }
     return cents;
@@ -157,8 +157,8 @@ class _DaysView extends ConsumerWidget {
       final d = DateTime(e.date.year, e.date.month, e.date.day);
       final diff = d.difference(start).inDays;
       if (diff < 0 || diff > 6) continue;
-      dayTotals[diff] += e.amount.cents;
-      catTotals[e.category] = (catTotals[e.category] ?? 0) + e.amount.cents;
+      dayTotals[diff] += e.mainCents;
+      catTotals[e.category] = (catTotals[e.category] ?? 0) + e.mainCents;
     }
 
     final maxDay = dayTotals.fold<int>(0, (a, b) => a > b ? a : b);
@@ -273,7 +273,7 @@ class _SixMonthsView extends ConsumerWidget {
       var cents = 0;
       for (final e in expenses) {
         if (e.date.year == m.year && e.date.month == m.month) {
-          cents += e.amount.cents;
+          cents += e.mainCents;
         }
       }
       months.add((label: label, cents: cents));

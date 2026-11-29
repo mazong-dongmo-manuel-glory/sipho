@@ -23,9 +23,32 @@ void main() {
 
     expect(prompt, contains("Le fonds d'urgence"));
     expect(prompt, contains('Sous le matelas (incorrect)'));
-    expect(prompt, contains('250000 cents'));
-    expect(prompt, contains('95000 cents'));
+    expect(prompt, contains('2'));
+    expect(prompt, isNot(contains('250000 cents')));
+    expect(prompt, isNot(contains('95000 cents')));
     expect(prompt, contains('NEVER invent interest rates'));
+  });
+
+  test('CFA prompts speak in FCFA, never in cents', () {
+    final prompt = buildLessonTutorPrompt(
+      lessonTitle: 'Le coussin',
+      question: 'Où le placer ?',
+      explanation: 'Sur un compte liquide.',
+      selectedAnswer: 'Compte accessible',
+      answeredCorrectly: true,
+      snapshot: const TutorSpendSnapshot(
+        locale: 'fr',
+        currency: 'XAF',
+        countryCode: 'CM',
+        incomeCents: 25000000,
+        fixedCents: 8000000,
+        totalCents: 1500000,
+      ),
+    );
+    expect(prompt, contains('FCFA'));
+    expect(prompt, contains('250'));
+    expect(prompt, isNot(contains('25000000')));
+    expect(prompt, isNot(contains(' cents')));
   });
 
   test('parses valid tutor JSON and rejects empty example', () {

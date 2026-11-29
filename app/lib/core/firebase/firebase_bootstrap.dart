@@ -1,7 +1,7 @@
-import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
+import 'app_check_setup.dart';
 import 'firebase_environment.dart';
 import 'firebase_options_dev.dart' as staging_opts;
 import 'firebase_options_prod.dart' as prod_opts;
@@ -18,14 +18,8 @@ Future<void> bootstrapFirebase() async {
   assertFirebaseConfigured(options, flavor: flavor);
   await Firebase.initializeApp(options: options);
 
-  // App Check required for Firebase AI Logic + hardened callables.
   try {
-    await FirebaseAppCheck.instance.activate(
-      androidProvider:
-          kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
-      appleProvider:
-          kDebugMode ? AppleProvider.debug : AppleProvider.deviceCheck,
-    );
+    await activateAppCheck();
   } catch (e) {
     debugPrint('[Firebase] App Check activate skipped: $e');
   }

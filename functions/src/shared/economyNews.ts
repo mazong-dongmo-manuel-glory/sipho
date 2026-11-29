@@ -101,24 +101,74 @@ const FEEDS: Record<EconomyNewsCountry, FeedConfig> = {
   },
 };
 
-export function googleNewsRssUrl(country: EconomyNewsCountry): string {
-  const cfg = FEEDS[country];
+export function googleNewsRssUrl(country: string): string {
+  const code = country.trim().toUpperCase();
+  const cfg = FEEDS[code as EconomyNewsCountry];
+  const loc = cfg
+    ? { query: cfg.query, hl: cfg.hl, gl: cfg.gl, ceid: cfg.ceid }
+    : genericNewsLocale(code);
   const params = new URLSearchParams({
-    q: cfg.query,
-    hl: cfg.hl,
-    gl: cfg.gl,
-    ceid: cfg.ceid,
+    q: loc.query,
+    hl: loc.hl,
+    gl: loc.gl,
+    ceid: loc.ceid,
   });
   return `https://news.google.com/rss/search?${params.toString()}`;
 }
 
+const FRENCH_NEWS_COUNTRIES = new Set([
+  "FR",
+  "CM",
+  "CI",
+  "SN",
+  "BE",
+  "CH",
+  "LU",
+  "HT",
+  "ML",
+  "BF",
+  "NE",
+  "TG",
+  "BJ",
+  "GA",
+  "CG",
+  "CD",
+  "MG",
+  "GN",
+  "TD",
+  "CF",
+  "DJ",
+  "RW",
+  "BI",
+]);
+
+/** Google News search for any ISO country. Known packs keep their tighter query. */
+function genericNewsLocale(country: string): {
+  query: string;
+  hl: string;
+  gl: string;
+  ceid: string;
+} {
+  const code = /^[A-Z]{2}$/.test(country) ? country : "US";
+  const fr = FRENCH_NEWS_COUNTRIES.has(code);
+  return {
+    query: fr
+      ? "économie OR inflation OR emploi OR logement OR monnaie"
+      : "economy OR inflation OR employment OR housing OR currency",
+    hl: fr ? "fr" : "en",
+    gl: code,
+    ceid: fr ? `${code}:fr` : `${code}:en`,
+  };
+}
+
 export function gnewsTopHeadlinesUrl(
-  country: EconomyNewsCountry,
+  country: string,
   apiKey: string,
   max = 8
 ): string | null {
-  // GNews free country list is limited; only use for CA/FR/WORLD→us.
-  const map: Partial<Record<EconomyNewsCountry, { country: string; lang: string }>> = {
+  // Optional fallback only. GNews free countries are a short list, so unknown
+  // countries stay on Google News.
+  const map: Record<string, { country: string; lang: string }> = {
     CA: { country: "ca", lang: "en" },
     FR: { country: "fr", lang: "fr" },
     WORLD: { country: "us", lang: "en" },
@@ -324,6 +374,8 @@ function dedupeByTitle(items: EconomyNewsItem[]): EconomyNewsItem[] {
   return out;
 }
 
-export function feedLang(country: EconomyNewsCountry): "fr" | "en" {
-  return FEEDS[country].lang;
+export function feedLang(country: string): "fr" | "en" {
+  const cfg = FEEDS[country as EconomyNewsCountry];
+  if (cfg) return cfg.lang;
+  return FRENCH_NEWS_COUNTRIES.has(country.trim().toUpperCase()) ? "fr" : "en";
 }

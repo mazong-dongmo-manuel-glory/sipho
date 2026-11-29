@@ -74,6 +74,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Pas de connexion. Vérifie ton réseau et réessaie.';
 
   @override
+  String get authErrorEmail => 'E-mail ou mot de passe incorrect.';
+
+  @override
+  String get loginEmailHint => 'E-mail';
+
+  @override
+  String get loginPasswordHint => 'Mot de passe';
+
+  @override
+  String get loginEmailCta => 'Continuer avec l’e-mail';
+
+  @override
   String get welcomeWordmark => 'sipho';
 
   @override
@@ -408,6 +420,18 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get homeTipFallback =>
       'Note une dépense aujourd’hui — Sipho t’aidera à voir clair.';
+
+  @override
+  String get homeTipLoading =>
+      'Sipho prépare un conseil à partir de tes chiffres…';
+
+  @override
+  String get homeTipNeedNumbers =>
+      'Ajoute un revenu, une charge ou une dépense pour recevoir un conseil.';
+
+  @override
+  String get homeTipAiUnavailable =>
+      'Le conseil IA n’est pas disponible pour le moment. Réessaie depuis Conseils.';
 
   @override
   String get fabAddManual => 'Noter une dépense';
@@ -1674,6 +1698,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get giftNothingNew => 'Ce cadeau a déjà été ouvert.';
+
+  @override
+  String giftQuestsReady(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count quêtes à ouvrir',
+      one: '1 quête à ouvrir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get giftNeedQuest => 'Termine une quête pour débloquer ton cadeau.';
 
   @override
   String get giftThanks => 'SUPER, MERCI SIPHO !';
@@ -3033,13 +3071,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Toujours une source et une date. Jamais d’invention.';
 
   @override
-  String get ecoHubCardTitle => 'Inflation alimentaire · Canada';
+  String get ecoHubCardTitle => 'Indicateurs officiels';
 
   @override
-  String get ecoHubCardBody => '3,4 % · ≈ +11 \$/mois sur ton budget épicerie';
+  String get ecoHubCardBody =>
+      'Les chiffres officiels s’affichent ici dès qu’une source datée répond.';
 
   @override
-  String get ecoHubCardSource => 'Source · StatCan · 12 nov. 2026';
+  String get ecoHubCardSource => 'La source et la date viennent du flux.';
 
   @override
   String get ecoHistoryHeading => 'Historique des indicateurs';

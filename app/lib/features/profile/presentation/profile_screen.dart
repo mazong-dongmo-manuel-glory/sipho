@@ -198,13 +198,6 @@ class ProfileScreen extends ConsumerWidget {
               showChevron: true,
               onTap: () => context.push('/economy'),
             ),
-            const SizedBox(height: 14),
-            SiphoListRow(
-              title: 'États Accueil (maquettes)',
-              subtitle: 'Vide · Chargement · Erreur · Juste · Sous zéro…',
-              showChevron: true,
-              onTap: () => context.push('/home/states'),
-            ),
           ],
         ),
       ),

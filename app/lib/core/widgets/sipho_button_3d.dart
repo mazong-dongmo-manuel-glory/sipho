@@ -24,6 +24,7 @@ class SiphoButton3D extends StatefulWidget {
   final bool fullWidth;
   final double height;
   final double depth;
+  final TextAlign textAlign;
 
   const SiphoButton3D({
     super.key,
@@ -34,6 +35,7 @@ class SiphoButton3D extends StatefulWidget {
     this.fullWidth = true,
     this.height = 56.0,
     this.depth = 4.0,
+    this.textAlign = TextAlign.center,
   });
 
   @override
@@ -108,74 +110,78 @@ class _SiphoButton3DState extends State<SiphoButton3D> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final faceColor = _getFaceColor(context);
-    final edgeColor = _getEdgeColor(context);
-    final textColor = _getTextColor(context);
-    final effectiveDepth = _isPressed ? 0.0 : widget.depth;
-    final paddingTop = _isPressed ? widget.depth : 0.0;
-
-    Widget content = SizedBox(
-      height: widget.height + widget.depth,
-      child: Stack(
+  Widget _label(Color textColor) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
         children: [
-          // Ombre 3D du bas
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: widget.height,
-            child: Container(
-              decoration: BoxDecoration(
-                color: edgeColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-          // Face visible du bouton avec translation au tap
-          Positioned(
-            left: 0,
-            right: 0,
-            top: paddingTop,
-            height: widget.height - (widget.depth - effectiveDepth),
-            child: Container(
-              decoration: BoxDecoration(
-                color: faceColor,
-                borderRadius: BorderRadius.circular(16),
-                border: widget.variant == SiphoButtonVariant.outline
-                    ? Border.all(
-                        color: SiphoPalette.textPrimary(context)
-                            .withValues(alpha: 0.14),
-                        width: 1.5,
-                      )
-                    : null,
-              ),
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.icon != null) ...[
-                      widget.icon!,
-                      const SizedBox(width: 8),
-                    ],
-                    Text(
-                      widget.label,
-                      style: SiphoTypography.button.copyWith(
-                        color: textColor,
-                        fontSize: 16,
-                        letterSpacing: 0,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
+          if (widget.icon != null) ...[
+            widget.icon!,
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              widget.label,
+              textAlign: widget.textAlign,
+              softWrap: true,
+              style: SiphoTypography.button.copyWith(
+                color: textColor,
+                fontSize: 16,
+                height: 1.25,
+                letterSpacing: 0,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final faceColor = _getFaceColor(context);
+    final edgeColor = _getEdgeColor(context);
+    final textColor = _getTextColor(context);
+
+    final face = Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: widget.height),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: faceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: widget.variant == SiphoButtonVariant.outline
+            ? Border.all(
+                color: SiphoPalette.textPrimary(context).withValues(alpha: 0.14),
+                width: 1.5,
+              )
+            : null,
+      ),
+      child: _label(textColor),
+    );
+
+    Widget content = Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: widget.depth),
+          child: Container(
+            width: double.infinity,
+            constraints: BoxConstraints(minHeight: widget.height),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: edgeColor,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Opacity(opacity: 0, child: _label(textColor)),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: _isPressed ? widget.depth : 0),
+          child: face,
+        ),
+      ],
     );
 
     if (widget.fullWidth) {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ai/sipho_ai_client.dart';
+import '../../../core/money/money.dart';
 
 /// Aggregated month numbers for the AI tutor (no PII).
 class TutorSpendSnapshot {
@@ -45,16 +46,24 @@ String buildLessonTutorPrompt({
 }) {
   final isFr = snapshot.locale.toLowerCase().startsWith('fr');
   final language = isFr ? 'French' : 'English';
+  final moneyLocale = isFr ? 'fr_FR' : 'en_US';
+  String say(int cents) =>
+      Money(cents: cents, currency: snapshot.currency).format(moneyLocale);
+  final spoken = snapshot.currency.toUpperCase() == 'XAF' ||
+          snapshot.currency.toUpperCase() == 'XOF'
+      ? 'FCFA'
+      : snapshot.currency;
   final categorySummary = snapshot.categoryCents.isEmpty
       ? 'none logged yet'
       : snapshot.categoryCents.entries
-          .map((e) => '${e.key}: ${e.value} cents')
+          .map((e) => '${e.key}: ${say(e.value)}')
           .join(', ');
 
   return '''
 You are Sipho, a warm educational money tutor. Reply in $language.
 STRICT GUARDRAILS:
-- Use ONLY the integer cents below when mentioning the user's budget (100 cents = 1 ${snapshot.currency}).
+- Speak only in $spoken, the learner's currency. NEVER say "cents", "centimes", or any minor unit.
+- Use ONLY the amounts below. Do not convert them.
 - NEVER invent interest rates, inflation rates, tax rules, or prices.
 - NEVER name a specific bank, card, broker, or investment product.
 - Keep it educational, encouraging, and concise (2 short sentences max per field).
@@ -65,10 +74,10 @@ Core explanation: $explanation
 User's chosen answer: $selectedAnswer (${answeredCorrectly ? "correct" : "incorrect"})
 
 User's real monthly context (no PII):
-- Currency: ${snapshot.currency}, Country: ${snapshot.countryCode}
-- Monthly net income: ${snapshot.incomeCents > 0 ? "${snapshot.incomeCents} cents" : "not set"}
-- Active fixed base: ${snapshot.fixedCents} cents
-- Variable spending this month: ${snapshot.totalCents} cents ($categorySummary)
+- Currency: $spoken, Country: ${snapshot.countryCode}
+- Monthly net income: ${snapshot.incomeCents > 0 ? say(snapshot.incomeCents) : "not set"}
+- Active fixed base: ${say(snapshot.fixedCents)}
+- Variable spending this month: ${say(snapshot.totalCents)} ($categorySummary)
 
 Respond with valid JSON only:
 {

@@ -24,6 +24,15 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
 
   Future<void> _afterAuth() async {
     final auth = ref.read(authRepositoryProvider);
@@ -49,8 +58,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return switch (e.code) {
       'operation-not-allowed' || 'admin-restricted-operation' =>
         l10n.authErrorAppleDisabled,
-      'invalid-credential' || 'invalid-app-credential' =>
-        l10n.authErrorInvalidCredential,
+      'invalid-credential' ||
+      'invalid-app-credential' ||
+      'wrong-password' ||
+      'user-not-found' ||
+      'invalid-email' =>
+        l10n.authErrorEmail,
       'network-request-failed' => l10n.authErrorNetwork,
       'canceled' || 'aborted' || 'web-context-canceled' =>
         l10n.authErrorGeneric,
@@ -96,9 +109,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       backgroundColor: SiphoPalette.background(context),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
+                child: IntrinsicHeight(
+                  child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
@@ -165,6 +183,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: _busy ? null : () => _run(auth.signInWithGoogle),
               ),
               const SizedBox(height: 14),
+              _EmailField(
+                controller: _emailController,
+                hint: l10n.loginEmailHint,
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: 8),
+              _EmailField(
+                controller: _passwordController,
+                hint: l10n.loginPasswordHint,
+                obscure: true,
+              ),
+              const SizedBox(height: 10),
+              SiphoButton3D(
+                label: l10n.loginEmailCta,
+                variant: SiphoButtonVariant.outline,
+                onPressed: _busy
+                    ? null
+                    : () {
+                        final email = _emailController.text.trim();
+                        final password = _passwordController.text;
+                        if (email.isEmpty || password.isEmpty) return;
+                        _run(() => auth.signInWithEmail(
+                              email: email,
+                              password: password,
+                            ));
+                      },
+              ),
+              const SizedBox(height: 14),
               Text(
                 l10n.welcomeLegal,
                 style: SiphoTypography.label.copyWith(
@@ -194,6 +240,53 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ],
             ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _EmailField extends StatelessWidget {
+  const _EmailField({
+    required this.controller,
+    required this.hint,
+    this.obscure = false,
+    this.keyboardType,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final bool obscure;
+  final TextInputType? keyboardType;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      decoration: BoxDecoration(
+        color: SiphoPalette.softSurface(context),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        keyboardType: keyboardType,
+        autocorrect: false,
+        textInputAction: obscure ? TextInputAction.done : TextInputAction.next,
+        style: SiphoTypography.bodyBold.copyWith(
+          fontSize: 16,
+          color: SiphoPalette.textPrimary(context),
+        ),
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: SiphoTypography.body.copyWith(
+            color: SiphoPalette.textSecondary(context),
           ),
         ),
       ),

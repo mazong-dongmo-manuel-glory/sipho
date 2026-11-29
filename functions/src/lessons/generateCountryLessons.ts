@@ -200,6 +200,7 @@ export const generateCountryLessons = onCall(SECURE_CALLABLE_OPTIONS, async (req
       : 0;
 
   const headlines = await loadEconomyHeadlines(countryCode || "WORLD");
+  const priorLessons = await priorLessonLines(uid, slotId);
 
   const payload = await generateOne({
     apiKey,
@@ -212,6 +213,7 @@ export const generateCountryLessons = onCall(SECURE_CALLABLE_OPTIONS, async (req
     region,
     incomeCents,
     headlines,
+    priorLessons,
   });
 
   if (!payload) {
@@ -283,6 +285,21 @@ export const generateCountryLessons = onCall(SECURE_CALLABLE_OPTIONS, async (req
   };
 });
 
+async function priorLessonLines(uid: string, slotId: string): Promise<string[]> {
+  const snap = await db().collection(`users/${uid}/aiLessons`).limit(24).get();
+  return snap.docs
+    .filter((doc) => doc.id !== slotId)
+    .map((doc) => {
+      const data = doc.data();
+      const title = typeof data.title === "string" ? data.title : "";
+      const objective = typeof data.objective === "string" ? data.objective : "";
+      if (!title) return "";
+      return objective ? `${title} — ${objective}` : title;
+    })
+    .filter((line) => line.length > 0)
+    .slice(0, 8);
+}
+
 function pickTopicAvoidingRecent(
   countryCode: string | null,
   lastTopicId: string | null,
@@ -338,6 +355,7 @@ async function generateOne(params: {
   region: string;
   incomeCents: number;
   headlines: EconomyHeadline[];
+  priorLessons: string[];
 }): Promise<AiLessonPayload | null> {
   const prompt = buildPrompt(params);
   const text = await callGeminiJson({
@@ -398,6 +416,7 @@ function buildPrompt(params: {
   region: string;
   incomeCents: number;
   headlines: EconomyHeadline[];
+  priorLessons: string[];
 }): string {
   const langName = params.locale === "en" ? "English" : "French";
   const newsBlock =
@@ -412,9 +431,18 @@ function buildPrompt(params: {
           .join("\n")
       : "(No live headlines available — stay general, still country-aware, invent no figures.)";
 
+  const already =
+    params.priorLessons.length > 0
+      ? params.priorLessons.map((line) => `- ${line}`).join("\n")
+      : "(none yet)";
+
   return `You are Sipho, an educational money coach. Produce ONE micro-lesson as JSON.
 ALL user-facing strings must be in ${langName} only (locale=${params.locale}). Do NOT include fr/en maps.
 The "title" must be entirely in ${langName} — never bilingual, never paste English theme/angle labels into the title.
+This lesson continues the ones already generated for this learner. Do not restart those topics.
+
+Lessons already generated:
+${already}
 
 Country focus: ${params.countryCode}.
 Theme (internal label — write the lesson in ${langName}): ${params.topic.theme}.
@@ -424,11 +452,13 @@ Prefer citing "${params.topic.sourceHint}" as places to verify — NEVER invent 
 Recent local economy headlines (context only; do not invent numbers from them):
 ${newsBlock}
 
-User context (use gently; integers only; no PII names):
-- currency: ${params.currency || "unknown"}
+User context (use gently; no PII names):
+- currency the learner actually uses: ${params.currency || "unknown"}
 - region: ${params.region || "unknown"}
 - goal tag: ${params.goal || "none"}
-- monthlyIncomeCents: ${params.incomeCents} (100 cents = 1 ${params.currency || "unit"}; if 0, do not invent income)
+- monthly net income: ${params.incomeCents > 0 ? `${Math.round(params.incomeCents / 100)} ${params.currency === "XAF" || params.currency === "XOF" ? "FCFA" : params.currency || ""}`.trim() : "not set"}
+- Speak only in that currency. NEVER say "cents", "centimes", or minor units. If income is not set, do not invent a number.
+- Do not repeat the starter lessons (emergency fund, needs vs wants, tracking spending, savings goal, pay yourself first, small amounts, debt, inflation, scams, investing basics, compound interest, 50/30/20).
 
 STRICT:
 - Educational only, not personalized financial / tax / investment advice.

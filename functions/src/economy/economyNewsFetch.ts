@@ -3,7 +3,6 @@ import * as admin from "firebase-admin";
 import { logger } from "../shared/logger";
 import {
   ECONOMY_NEWS_COUNTRIES,
-  EconomyNewsCountry,
   EconomyNewsDoc,
   feedLang,
   gnewsTopHeadlinesUrl,
@@ -17,8 +16,8 @@ const USER_AGENT =
 
 /**
  * Once per day: fetch local economic headlines per priority country.
- * Default provider = Google News RSS (free, no key, ~6 requests/day total).
- * Optional `GNEWS_API_KEY` for CA/FR/WORLD only (free tier ≈ 100 req/day — we use ≤ 3/day).
+ * Google News RSS is the source for every country. GNews is only a fallback
+ * when Google News returns nothing and the country is on its short list.
  */
 export const economyNewsFetch = onSchedule(
   {
@@ -56,40 +55,56 @@ export const economyNewsFetch = onSchedule(
 );
 
 export async function fetchCountryNews(
-  country: EconomyNewsCountry,
+  country: string,
   gnewsKey: string
 ): Promise<EconomyNewsDoc> {
-  const lang = feedLang(country);
-  const gnewsUrl = gnewsTopHeadlinesUrl(country, gnewsKey);
+  const code = country.trim().toUpperCase() || "WORLD";
+  const lang = feedLang(code);
+  const rssUrl = googleNewsRssUrl(code);
+  try {
+    const xml = await fetchText(rssUrl);
+    const items = parseGoogleNewsRss(xml, lang);
+    if (items.length > 0) {
+      return {
+        countryCode: code,
+        fetchedAt: new Date().toISOString(),
+        provider: "google_news_rss",
+        items,
+      };
+    }
+  } catch (err) {
+    logger.warn("economyNewsFetch: Google News failed, trying limited fallback", {
+      country: code,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 
+  const gnewsUrl = gnewsTopHeadlinesUrl(code, gnewsKey);
   if (gnewsUrl) {
     try {
       const json = await fetchJson(gnewsUrl);
       const items = parseGnewsJson(json, lang);
       if (items.length > 0) {
         return {
-          countryCode: country,
+          countryCode: code,
           fetchedAt: new Date().toISOString(),
           provider: "gnews",
           items,
         };
       }
     } catch (err) {
-      logger.warn("economyNewsFetch: gnews failed, falling back to RSS", {
-        country,
+      logger.warn("economyNewsFetch: gnews fallback failed", {
+        country: code,
         error: err instanceof Error ? err.message : String(err),
       });
     }
   }
 
-  const rssUrl = googleNewsRssUrl(country);
-  const xml = await fetchText(rssUrl);
-  const items = parseGoogleNewsRss(xml, lang);
   return {
-    countryCode: country,
+    countryCode: code,
     fetchedAt: new Date().toISOString(),
-    provider: items.length > 0 ? "google_news_rss" : "none",
-    items,
+    provider: "none",
+    items: [],
   };
 }
 

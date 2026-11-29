@@ -13,6 +13,7 @@ import {
   allowedNumbers,
   buildAdviceContext,
   buildAdvicePrompt,
+  rewriteSpokenMoney,
   adviceRoll,
   chooseAdviceFocus,
   dateKeyDiffDays,
@@ -420,5 +421,13 @@ describe("composeAdvice", () => {
     });
     expect(seen).toContain("Déjà dit");
     expect(seen).toContain("500 CAD");
+  });
+
+  test("rewrites centime phrases into FCFA", () => {
+    expect(rewriteSpokenMoney("mets de côté 999 000 centimes", "XAF")).toBe(
+      "mets de côté 9\u202f990 FCFA"
+    );
+    expect(rewriteSpokenMoney("un million de centimes de côté", "XOF")).toContain("FCFA");
+    expect(rewriteSpokenMoney("un million de centimes de côté", "XOF")).not.toMatch(/centime/i);
   });
 });

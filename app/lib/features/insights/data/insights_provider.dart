@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/firebase/cloud_functions_service.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/data/user_profile_provider.dart';
+import '../../expenses/data/expenses_provider.dart';
 
 class InsightCard {
   final String id;
@@ -22,17 +24,41 @@ class InsightCard {
   });
 }
 
+class InsightAdviceStatus {
+  const InsightAdviceStatus({this.busy = false, this.errorCode});
+
+  final bool busy;
+  final String? errorCode;
+}
+
+final insightAdviceStatusProvider =
+    StateProvider<InsightAdviceStatus>((ref) => const InsightAdviceStatus());
+
 class InsightsNotifier extends StateNotifier<AsyncValue<InsightCard?>> {
   InsightsNotifier(this._ref) : super(const AsyncValue.loading()) {
     _bind();
+    _ref.listen(userProfileProvider, (prev, next) {
+      final gainedIncome =
+          (prev?.monthlyIncomeCents ?? 0) <= 0 && next.monthlyIncomeCents > 0;
+      if (gainedIncome) _retryAfterNumbers();
+    });
+    _ref.listen(expensesProvider, (prev, next) {
+      if ((prev == null || prev.isEmpty) && next.isNotEmpty) {
+        _retryAfterNumbers();
+      }
+    });
   }
 
   final Ref _ref;
   StreamSubscription? _sub;
+  bool _autoRequested = false;
+  bool _retriedWithNumbers = false;
 
   void _bind() {
     _ref.listen<String?>(authUidProvider, (_, uid) {
       _sub?.cancel();
+      _autoRequested = false;
+      _retriedWithNumbers = false;
       if (uid == null) {
         state = const AsyncValue.data(null);
         return;
@@ -48,8 +74,12 @@ class InsightsNotifier extends StateNotifier<AsyncValue<InsightCard?>> {
           .listen((snap) {
         if (snap.docs.isEmpty) {
           state = const AsyncValue.data(null);
+          _requestAdviceIfEmpty();
           return;
         }
+        _autoRequested = true;
+        _ref.read(insightAdviceStatusProvider.notifier).state =
+            const InsightAdviceStatus();
         final d = snap.docs.first;
         final data = d.data();
         if (data['dismissed'] == true) {
@@ -71,6 +101,39 @@ class InsightsNotifier extends StateNotifier<AsyncValue<InsightCard?>> {
         state = AsyncValue.error(e, st);
       });
     }, fireImmediately: true);
+  }
+
+  void _retryAfterNumbers() {
+    if (_ref.read(insightAdviceStatusProvider).errorCode != 'failed-precondition') {
+      return;
+    }
+    _autoRequested = false;
+    _requestAdviceIfEmpty();
+  }
+
+  void _requestAdviceIfEmpty() {
+    if (_autoRequested) return;
+    final uid = _ref.read(authUidProvider);
+    if (uid == null) return;
+    _autoRequested = true;
+    _ref.read(insightAdviceStatusProvider.notifier).state =
+        const InsightAdviceStatus(busy: true);
+    refresh().then((result) {
+      if (result['status'] != 'error') return;
+      final code = result['code']?.toString() ?? 'unknown';
+      _ref.read(insightAdviceStatusProvider.notifier).state =
+          InsightAdviceStatus(errorCode: code);
+      if (code == 'failed-precondition' && !_retriedWithNumbers && _hasNumbers()) {
+        _retriedWithNumbers = true;
+        _autoRequested = false;
+        _requestAdviceIfEmpty();
+      }
+    });
+  }
+
+  bool _hasNumbers() {
+    if (_ref.read(userProfileProvider).monthlyIncomeCents > 0) return true;
+    return _ref.read(expensesProvider).isNotEmpty;
   }
 
   Future<Map<String, dynamic>> refresh({

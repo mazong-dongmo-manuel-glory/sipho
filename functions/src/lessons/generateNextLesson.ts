@@ -3,9 +3,9 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { z } from "zod";
 import { callGeminiJson } from "../ai/geminiClient";
 import { logger } from "../shared/logger";
+import { buildProgressiveLessonPrompt, PriorLessonBrief } from "./progressiveLesson";
 import {
   ALL_LESSON_IDS,
-  corePathCompleted,
   generatedLessonIdFor,
   generatedLessonIndex,
   isGeneratedLessonId,
@@ -21,6 +21,8 @@ const db = () => getFirestore();
 
 const InputSchema = z.object({
   locale: z.enum(["fr", "en"]).optional(),
+  /** How many new lessons to append. Lesson completion asks for 3. */
+  count: z.number().int().min(1).max(3).optional(),
 });
 
 const AiLessonSchema = z.object({
@@ -66,18 +68,24 @@ const AiLessonSchema = z.object({
 type AiLessonPayload = z.infer<typeof AiLessonSchema>;
 
 /**
- * Appends exactly one new lesson after the static path.
- * The lesson is stored in `users/{uid}/aiLessons/gen_00N`.
- * If an unfinished generated lesson already exists, that one is returned.
+ * Appends new lessons to `users/{uid}/aiLessons/gen_00N`.
+ * `count` 1 reuses an unfinished lesson. `count` 3 (after a completion)
+ * always writes three new lessons, each one continuing the last.
  */
-export const generateNextLesson = onCall(SECURE_CALLABLE_OPTIONS, async (request) => {
+export const generateNextLesson = onCall(
+  { ...SECURE_CALLABLE_OPTIONS, timeoutSeconds: 180 },
+  async (request) => {
   const uid = requireAuthUid(request);
-  const { locale: localeOverride } = parseInput(InputSchema, request.data ?? {});
+  const { locale: localeOverride, count: requestedCount } = parseInput(
+    InputSchema,
+    request.data ?? {}
+  );
+  const count = requestedCount ?? 1;
 
   await enforceRateLimit({
     uid,
     action: "generateNextLesson",
-    maxRequests: 12,
+    maxRequests: 24,
     windowMs: 60 * 60 * 1000,
   });
 
@@ -88,25 +96,21 @@ export const generateNextLesson = onCall(SECURE_CALLABLE_OPTIONS, async (request
   }
 
   const completed = await completedLessonIds(uid, user.completedLessonIds);
-  if (!corePathCompleted(completed)) {
-    return { generated: false, reason: "core_incomplete" };
-  }
-
   const existing = await listGeneratedLessons(uid);
-  const open = existing.find((lesson) => !completed.has(lesson.id));
-  if (open) {
-    return {
-      generated: false,
-      reused: true,
-      lessonId: open.id,
-      locale: open.locale,
-    };
+  if (count === 1) {
+    const open = existing.find((lesson) => !completed.has(lesson.id));
+    if (open) {
+      return {
+        generated: false,
+        reused: true,
+        count: 0,
+        lessonId: open.id,
+        locale: open.locale,
+      };
+    }
   }
 
   const nextIndex = (existing.at(-1)?.index ?? 0) + 1;
-  if (nextIndex > 999) {
-    throw new HttpsError("resource-exhausted", "Lesson path is full.");
-  }
   const lessonId = generatedLessonIdFor(nextIndex);
 
   const apiKey = process.env.GEMINI_API_KEY ?? "";
@@ -121,53 +125,82 @@ export const generateNextLesson = onCall(SECURE_CALLABLE_OPTIONS, async (request
     typeof user.countryCode === "string" && user.countryCode.trim()
       ? user.countryCode.trim().toUpperCase()
       : "ZZ";
-  const currency = typeof user.currency === "string" ? user.currency : "";
-  const goal = typeof user.goal === "string" ? user.goal : "";
-  const recentTitles = existing.map((lesson) => lesson.title).filter(Boolean).slice(-8);
+  const learner = await learnerContext(uid, user, completed);
+  const prior: PriorLessonBrief[] = existing.map((lesson) => ({
+    index: lesson.index,
+    title: lesson.title,
+    objective: lesson.objective,
+    takeaway: lesson.takeaway,
+  }));
 
-  const payload = await generateOne({
-    apiKey,
-    uid,
-    locale,
-    countryCode,
-    currency,
-    goal,
-    recentTitles,
-    index: nextIndex,
-  });
-  if (!payload) {
-    return { generated: false, reason: "generation_failed", lessonId };
+  const written: Array<{ lessonId: string; lesson: Record<string, unknown> }> = [];
+  let index = nextIndex;
+  for (let n = 0; n < count; n++) {
+    const id = generatedLessonIdFor(index);
+    const payload = await generateOne({
+      apiKey,
+      uid,
+      locale,
+      index,
+      prior,
+      learner,
+    });
+    if (!payload) {
+      if (written.length === 0) {
+        return { generated: false, reason: "generation_failed", lessonId: id, count: 0 };
+      }
+      break;
+    }
+    await db().doc(`users/${uid}/aiLessons/${id}`).set({
+      lessonId: id,
+      slotId: id,
+      kind: "generated",
+      index,
+      countryCode,
+      locale,
+      personalized: true,
+      monolingual: true,
+      ...payload,
+      generatedAt: FieldValue.serverTimestamp(),
+    });
+    prior.push({
+      index,
+      title: payload.title,
+      objective: payload.objective,
+      takeaway: payload.takeaways[0],
+    });
+    written.push({
+      lessonId: id,
+      lesson: { lessonId: id, slotId: id, locale, ...payload },
+    });
+    index += 1;
   }
 
-  await db().doc(`users/${uid}/aiLessons/${lessonId}`).set({
-    lessonId,
-    slotId: lessonId,
-    kind: "generated",
-    index: nextIndex,
-    countryCode,
-    locale,
-    personalized: true,
-    monolingual: true,
-    ...payload,
-    generatedAt: FieldValue.serverTimestamp(),
-  });
-
+  const last = written[written.length - 1];
   await db().doc(`users/${uid}/aiLessonsMeta/state`).set(
     {
-      lastGeneratedId: lessonId,
-      generatedCount: nextIndex,
+      lastGeneratedId: last.lessonId,
+      generatedCount: index - 1,
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
 
-  logger.info("generateNextLesson: wrote", { uid, lessonId, locale });
+  logger.info("generateNextLesson: wrote", {
+    uid,
+    count: written.length,
+    lessonId: last.lessonId,
+    locale,
+  });
   return {
     generated: true,
     reused: false,
-    lessonId,
+    count: written.length,
+    lessonId: written[0].lessonId,
+    lessonIds: written.map((item) => item.lessonId),
     locale,
-    lesson: { lessonId, slotId: lessonId, locale, ...payload },
+    lesson: written[0].lesson,
+    lessons: written.map((item) => item.lesson),
   };
 });
 
@@ -183,71 +216,117 @@ async function completedLessonIds(uid: string, legacy: unknown): Promise<Set<str
   return done;
 }
 
-async function listGeneratedLessons(
-  uid: string
-): Promise<Array<{ id: string; index: number; locale: string; title: string }>> {
+async function listGeneratedLessons(uid: string): Promise<
+  Array<{
+    id: string;
+    index: number;
+    locale: string;
+    title: string;
+    objective?: string;
+    takeaway?: string;
+  }>
+> {
   const snap = await db().collection(`users/${uid}/aiLessons`).get();
   const lessons = snap.docs
     .filter((doc) => isGeneratedLessonId(doc.id))
     .map((doc) => {
       const data = doc.data();
-      const title = typeof data.title === "string" ? data.title : "";
+      const takeaways = Array.isArray(data.takeaways) ? data.takeaways : [];
+      const takeaway = takeaways.find((item) => typeof item === "string");
       return {
         id: doc.id,
         index: generatedLessonIndex(doc.id) ?? 0,
         locale: data.locale === "en" ? "en" : "fr",
-        title,
+        title: typeof data.title === "string" ? data.title : "",
+        objective: typeof data.objective === "string" ? data.objective : undefined,
+        takeaway,
       };
     });
   lessons.sort((a, b) => a.index - b.index);
   return lessons;
 }
 
+async function learnerContext(
+  uid: string,
+  user: FirebaseFirestore.DocumentData,
+  completed: Set<string>
+) {
+  const currency = typeof user.currency === "string" ? user.currency : "";
+  const countryCode =
+    typeof user.countryCode === "string" && user.countryCode.trim()
+      ? user.countryCode.trim().toUpperCase()
+      : "ZZ";
+  let weakLesson: string | null = null;
+  let weakest = 101;
+  const progress = await db().collection(`users/${uid}/lessonProgress`).limit(40).get();
+  for (const doc of progress.docs) {
+    const score = doc.data().lastScore ?? doc.data().score;
+    if (typeof score === "number" && score < 70 && score < weakest) {
+      weakest = score;
+      weakLesson = doc.id;
+    }
+  }
+  let topCategory: string | null = null;
+  try {
+    const tx = await db()
+      .collection(`users/${uid}/transactions`)
+      .orderBy("date", "desc")
+      .limit(40)
+      .get();
+    const totals = new Map<string, number>();
+    for (const doc of tx.docs) {
+      const data = doc.data();
+      const category = typeof data.category === "string" ? data.category : "";
+      const cents =
+        typeof data.amountMainCents === "number"
+          ? data.amountMainCents
+          : typeof data.amountCents === "number"
+            ? data.amountCents
+            : 0;
+      if (!category || cents <= 0) continue;
+      totals.set(category, (totals.get(category) ?? 0) + cents);
+    }
+    let best = 0;
+    for (const [category, cents] of totals) {
+      if (cents > best) {
+        best = cents;
+        topCategory = category;
+      }
+    }
+  } catch (err) {
+    logger.warn("generateNextLesson: spending snapshot skipped", {
+      uid,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return {
+    countryCode,
+    currency,
+    goal: typeof user.goal === "string" ? user.goal : "",
+    lifeStage: typeof user.lifeStage === "string" ? user.lifeStage : "",
+    incomeCents:
+      typeof user.monthlyIncomeCents === "number" ? Math.max(0, Math.trunc(user.monthlyIncomeCents)) : 0,
+    completedCount: completed.size,
+    weakLesson,
+    topCategory,
+  };
+}
+
 async function generateOne(params: {
   apiKey: string;
   uid: string;
   locale: "fr" | "en";
-  countryCode: string;
-  currency: string;
-  goal: string;
-  recentTitles: string[];
   index: number;
+  prior: PriorLessonBrief[];
+  learner: Awaited<ReturnType<typeof learnerContext>>;
 }): Promise<AiLessonPayload | null> {
-  const langName = params.locale === "en" ? "English" : "French";
-  const avoid =
-    params.recentTitles.length > 0
-      ? params.recentTitles.map((title) => `- ${title}`).join("\n")
-      : "(none yet)";
-  const covered = (ALL_LESSON_IDS as readonly string[]).join(", ");
-  const prompt = `You are Sipho, an educational money coach. Produce ONE new micro-lesson as JSON.
-ALL user-facing strings must be in ${langName} only. Never mix languages. Never invent tax rates, legal ceilings, fees, or prices.
-
-This is lesson number ${params.index} AFTER a fixed starter path the learner already finished (${covered}).
-Choose a fresh everyday-money topic that is NOT one of those starters and NOT a repeat of the recent titles below.
-Country context (plain language only, no legal advice): ${params.countryCode}.
-Currency code: ${params.currency || "unknown"}. Goal tag: ${params.goal || "none"}.
-
-Recent titles to avoid:
-${avoid}
-
-STRICT:
-- Educational only. Not personalized financial, tax, or investment advice.
-- No bank, broker, or product brand.
-- At least one info step, one quiz with exactly 3 choices and exactly one correct, one trueFalse.
-- 3 to 5 steps. Short strings for a phone screen.
-
-Return JSON only:
-{
-  "emoji": "📘",
-  "title": "...",
-  "objective": "...",
-  "steps": [
-    {"type":"info","emoji":"📦","title":"...","body":"...","points":["..."]},
-    {"type":"quiz","question":"...","choices":[{"text":"...","correct":true},{"text":"...","correct":false},{"text":"...","correct":false}],"explanation":"..."},
-    {"type":"trueFalse","statement":"...","answer":false,"explanation":"..."}
-  ],
-  "takeaways": ["...","..."]
-}`;
+  const prompt = buildProgressiveLessonPrompt({
+    locale: params.locale,
+    index: params.index,
+    starterIds: ALL_LESSON_IDS,
+    prior: params.prior,
+    learner: params.learner,
+  });
 
   const text = await callGeminiJson({
     apiKey: params.apiKey,

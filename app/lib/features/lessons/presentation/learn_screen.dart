@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/l10n/app_localizations.dart';
-import '../../../core/firebase/cloud_functions_service.dart';
 import '../../../core/theme/sipho_colors.dart';
 import '../../../core/theme/sipho_palette.dart';
 import '../../../core/theme/sipho_typography.dart';
-import '../../../core/widgets/sipho_button_3d.dart';
+import '../../../core/widgets/sipho_lottie.dart';
+import '../data/generated_lessons_provider.dart';
 import '../data/lesson_progress_provider.dart';
 import '../domain/lesson_catalog.dart';
 
@@ -27,6 +27,7 @@ class LearnScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final fr = Localizations.localeOf(context).languageCode == 'fr';
     final progress = ref.watch(lessonProgressProvider);
+    final generated = ref.watch(generatedLessonsProvider).valueOrNull ?? const [];
     final notifier = ref.read(lessonProgressProvider.notifier);
     final currentId = notifier.currentLessonId;
 
@@ -63,12 +64,12 @@ class LearnScreen extends ConsumerWidget {
                   final status = _map(notifier.statusFor(lesson.id));
                   final title = fr ? lesson.titleFr : lesson.titleEn;
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 16),
                     child: _LessonPathRow(
                       title: title,
                       subtitle: lesson.id == currentId ? l10n.learnYourTurn : null,
                       status: status,
-                      indent: i.isOdd ? 74 : 4,
+                      step: _pathStep(lesson.id),
                       onTap: status == _LessonStatus.locked
                           ? null
                           : () => context.push('/lesson/card', extra: {
@@ -82,132 +83,45 @@ class LearnScreen extends ConsumerWidget {
               const SizedBox(height: 8),
             ],
             Text(
-              '${progress.length} / ${kAllLessonIds.length}',
+              '${kAllLessonIds.where(progress.contains).length} / ${kAllLessonIds.length}',
               style: SiphoTypography.label.copyWith(
                 fontWeight: FontWeight.w700,
                 color: SiphoPalette.textSecondary(context),
               ),
             ),
+            if (generated.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _UnitHeader(label: fr ? 'Leçons IA' : 'AI lessons'),
+              const SizedBox(height: 12),
+              for (var i = 0; i < generated.length; i++)
+                Builder(builder: (context) {
+                  final lesson = generated[i];
+                  final done = progress.contains(lesson.id);
+                  final unlocked =
+                      notifier.statusFor(lesson.id) != LessonUiStatus.locked;
+                  final status = done
+                      ? _LessonStatus.done
+                      : unlocked
+                          ? _LessonStatus.current
+                          : _LessonStatus.locked;
+                  final step = kAllLessonIds.length + i;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _LessonPathRow(
+                      title: lesson.title,
+                      status: status,
+                      step: step,
+                      onTap: status == _LessonStatus.locked
+                          ? null
+                          : () => context.push('/lesson/play', extra: {
+                                'id': lesson.id,
+                                'title': lesson.title,
+                              }),
+                    ),
+                  );
+                }),
+            ],
             const SizedBox(height: 16),
-            SiphoButton3D(
-              label: fr ? '✨ Défi IA Sipho' : '✨ Sipho AI challenge',
-              variant: SiphoButtonVariant.secondary,
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      fr
-                          ? 'Sipho prépare une leçon…'
-                          : 'Sipho is preparing a lesson…',
-                    ),
-                  ),
-                );
-                final result = await ref
-                    .read(cloudFunctionsServiceProvider)
-                    .generateNextLesson(locale: fr ? 'fr' : 'en');
-                if (!context.mounted) return;
-                if (result['status'] == 'error') {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        result['message']?.toString() ??
-                            l10n.authErrorGeneric,
-                      ),
-                      backgroundColor: SiphoColors.primaryDark,
-                    ),
-                  );
-                  return;
-                }
-                if (result['reason'] == 'core_incomplete') {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        fr
-                            ? 'Termine d’abord le parcours principal.'
-                            : 'Finish the main path first.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                final lesson = result['lesson'] as Map?;
-                final title = lesson?['title']?.toString() ??
-                    (fr ? 'Leçon IA' : 'AI lesson');
-                final id = (result['lessonId'] ?? lesson?['id'] ?? 'ai')
-                    .toString();
-                context.push('/lesson/card', extra: {
-                  'id': id,
-                  'title': title,
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            SiphoButton3D(
-              label: fr
-                  ? '🌍 Leçon pour mon pays'
-                  : '🌍 Lesson for my country',
-              variant: SiphoButtonVariant.secondary,
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      fr
-                          ? 'Sipho prépare une leçon locale…'
-                          : 'Sipho is preparing a local lesson…',
-                    ),
-                  ),
-                );
-                final result = await ref
-                    .read(cloudFunctionsServiceProvider)
-                    .generateCountryLessons(locale: fr ? 'fr' : 'en');
-                if (!context.mounted) return;
-                if (result['status'] == 'error') {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        result['message']?.toString() ??
-                            l10n.authErrorGeneric,
-                      ),
-                      backgroundColor: SiphoColors.primaryDark,
-                    ),
-                  );
-                  return;
-                }
-                if (result['generated'] == false &&
-                    result['reused'] != true) {
-                  final reason = result['reason']?.toString() ?? '';
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        reason == 'no_api_key'
-                            ? (fr
-                                ? 'IA indisponible pour le moment.'
-                                : 'AI unavailable right now.')
-                            : (fr
-                                ? 'Impossible de générer la leçon pays.'
-                                : 'Could not generate the country lesson.'),
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                final lesson = result['lesson'] as Map?;
-                final title = lesson?['title']?.toString() ??
-                    (fr ? 'Leçon pays' : 'Country lesson');
-                final id = (result['slotId'] ??
-                        lesson?['slotId'] ??
-                        lesson?['lessonId'] ??
-                        'country')
-                    .toString();
-                context.push('/lesson/card', extra: {
-                  'id': id,
-                  'title': title,
-                });
-              },
-            ),
-            const SizedBox(height: 12),
             SiphoLessonFooter(
               onChest: () => context.push('/chest'),
               onQuiz: () {
@@ -229,6 +143,17 @@ class LearnScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+int _pathStep(String lessonId) {
+  var step = 0;
+  for (final unit in kLessonCatalog) {
+    for (final lesson in unit.lessons) {
+      if (lesson.id == lessonId) return step;
+      step++;
+    }
+  }
+  return step;
 }
 
 class _UnitHeader extends StatelessWidget {
@@ -292,54 +217,64 @@ class _LessonPathRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final _LessonStatus status;
-  final double indent;
+  final int step;
   final VoidCallback? onTap;
 
   const _LessonPathRow({
     required this.title,
     required this.status,
+    required this.step,
     this.subtitle,
-    this.indent = 4,
     this.onTap,
   });
 
+  Alignment get _align => switch (step % 4) {
+        0 => Alignment.centerLeft,
+        1 => const Alignment(-0.2, 0),
+        2 => Alignment.centerRight,
+        _ => const Alignment(0.2, 0),
+      };
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(left: indent),
-      child: InkWell(
-        onTap: status == _LessonStatus.locked ? null : onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Row(
-          children: [
-            _LessonNode(status: status),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: SiphoTypography.bodyBold.copyWith(
-                      fontSize: 16,
-                      color: SiphoPalette.textPrimary(context),
-                      height: 1.3,
-                    ),
-                  ),
-                  if (subtitle != null)
+    return Align(
+      alignment: _align,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 250),
+        child: InkWell(
+          onTap: status == _LessonStatus.locked ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Row(
+            children: [
+              _LessonNode(status: status),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitle!,
-                      style: SiphoTypography.label.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                      title,
+                      style: SiphoTypography.bodyBold.copyWith(
+                        fontSize: 16,
                         color: SiphoPalette.textPrimary(context),
                         height: 1.3,
                       ),
                     ),
-                ],
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: SiphoTypography.label.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: SiphoPalette.textPrimary(context),
+                          height: 1.3,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -377,27 +312,42 @@ class _LessonNode extends StatelessWidget {
     }
 
     return SizedBox(
-      width: 48,
-      height: 52,
+      width: 72,
+      height: 72,
       child: Stack(
+        alignment: Alignment.center,
         children: [
-          Positioned(
-            left: 0,
-            top: 3.2,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: edge, shape: BoxShape.circle),
+          if (status == _LessonStatus.current)
+            const SiphoLottie(
+              asset: 'assets/animations/gift_sparkles.json',
+              width: 72,
+              height: 72,
             ),
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: face, shape: BoxShape.circle),
-              child: Icon(icon, color: iconColor, size: 22),
+          SizedBox(
+            width: 48,
+            height: 52,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 3.2,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(color: edge, shape: BoxShape.circle),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(color: face, shape: BoxShape.circle),
+                    child: Icon(icon, color: iconColor, size: 22),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

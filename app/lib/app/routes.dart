@@ -24,6 +24,7 @@ import '../features/lessons/presentation/learn_screen.dart';
 import '../features/lessons/presentation/quiz_screen.dart';
 import '../features/lessons/presentation/lesson_done_screen.dart';
 import '../features/lessons/presentation/lesson_steps_screen.dart';
+import '../features/lessons/presentation/ai_lesson_player_screen.dart';
 import '../features/gamification/presentation/streak_screen.dart';
 import '../features/gamification/presentation/chest_screen.dart';
 import '../features/leaderboard/presentation/leaderboard_screen.dart';
@@ -200,6 +201,23 @@ final GoRouter siphoRouter = GoRouter(
           lessonId: (extra['id'] as String?) ?? 'emergency_fund',
           title: (extra['title'] as String?) ?? 'Un coussin pour les imprévus',
           priorMistakes: (extra['priorMistakes'] as int?) ?? 0,
+        );
+      },
+    ),
+    GoRoute(
+      path: '/lesson/play',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) {
+        final extra = state.extra as Map<String, dynamic>? ?? const {};
+        final rawLesson = extra['lesson'];
+        return AiLessonPlayerScreen(
+          lessonId: (extra['id'] as String?) ??
+              (extra['lessonId'] as String?) ??
+              'gen_001',
+          title: (extra['title'] as String?) ?? '',
+          lesson: rawLesson is Map
+              ? Map<String, dynamic>.from(rawLesson)
+              : null,
         );
       },
     ),

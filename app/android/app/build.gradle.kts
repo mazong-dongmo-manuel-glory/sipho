@@ -1,8 +1,18 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+}
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
 android {
@@ -16,8 +26,8 @@ android {
     }
 
     defaultConfig {
-        // Debug/QA targets Firebase sipho-staging → package must match the registered app.
-        applicationId = "com.cargonomade.sipho.staging"
+        // Play Store package. Debug adds `.staging` so QA stays on sipho-staging.
+        applicationId = "com.cargonomade.sipho"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -30,11 +40,30 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ".staging"
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses android/key.properties when Manuel drops the upload keystore
+            // there. Until that file exists, release stays on the debug key so
+            // a local release build still compiles.
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
@@ -47,4 +76,13 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// firebase_app_check 0.3.2+10 still depends on SafetyNet so the unused
+// AndroidProvider.safetyNet path can compile. Release activation uses Play
+// Integrity only. Play Console flags com.google.android.gms:play-services-safetynet
+// 18.0.0, pulled in by firebase-appcheck-safetynet. Neither artifact ships.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms", module = "play-services-safetynet")
+    exclude(group = "com.google.firebase", module = "firebase-appcheck-safetynet")
 }

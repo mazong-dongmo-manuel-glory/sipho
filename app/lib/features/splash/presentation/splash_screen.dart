@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -9,32 +11,89 @@ import '../../../core/widgets/sipho_button_3d.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/data/user_repository.dart';
 
+/// Where a cold start should go.
+/// A signed-in person never stays on the marketing splash.
+/// `onboardingDone == null` means the profile could not be read: home, not the splash.
+String? destinationForSession({
+  required bool signedIn,
+  required bool? onboardingDone,
+}) {
+  if (!signedIn) return null;
+  if (onboardingDone == false) return '/onboarding';
+  return '/home';
+}
+
 /// Frame 01 · Démarrage · Épuré (Figma `2:28911`).
-class SplashScreen extends ConsumerWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
-  Future<void> _enter(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends ConsumerState<SplashScreen> {
+  bool _showPitch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resolve());
+  }
+
+  Future<void> _resolve() async {
+    final next = await _destination();
+    if (!mounted) return;
+    if (next != null) {
+      context.go(next);
+      return;
+    }
+    setState(() => _showPitch = true);
+  }
+
+  Future<String?> _destination() async {
     final auth = ref.read(authRepositoryProvider);
-    final user = auth.currentUser;
-    if (user != null) {
-      final profile = await ref.read(userRepositoryProvider).getProfile(user.uid);
-      if (!context.mounted) return;
-      if (profile?.onboardingDone == true) {
-        context.go('/home');
-        return;
-      }
-      if (profile != null) {
-        context.go('/onboarding');
-        return;
+    var user = auth.currentUser;
+    if (user == null) {
+      try {
+        user = await auth
+            .authStateChanges()
+            .firstWhere((candidate) => candidate != null)
+            .timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        user = auth.currentUser;
+      } catch (_) {
+        user = auth.currentUser;
       }
     }
-    if (!context.mounted) return;
-    context.go('/login');
+    if (user == null) return null;
+    bool? onboardingDone;
+    try {
+      final profile = await ref.read(userRepositoryProvider).getProfile(user.uid);
+      onboardingDone = profile?.onboardingDone;
+    } catch (_) {
+      onboardingDone = null;
+    }
+    return destinationForSession(
+      signedIn: true,
+      onboardingDone: onboardingDone,
+    );
+  }
+
+  Future<void> _enter() async {
+    final next = await _destination();
+    if (!mounted) return;
+    context.go(next ?? '/login');
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (!_showPitch) {
+      return Scaffold(
+        backgroundColor: SiphoPalette.background(context),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
 
     return Scaffold(
       backgroundColor: SiphoPalette.background(context),
@@ -93,7 +152,7 @@ class SplashScreen extends ConsumerWidget {
               SiphoButton3D(
                 label: l10n.splashCta,
                 variant: SiphoButtonVariant.dark,
-                onPressed: () => _enter(context, ref),
+                onPressed: _enter,
               ),
               const SizedBox(height: 12),
             ],

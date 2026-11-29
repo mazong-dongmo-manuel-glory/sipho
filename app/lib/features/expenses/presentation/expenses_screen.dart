@@ -24,24 +24,28 @@ class ExpensesScreen extends ConsumerWidget {
     final amountCtrl = TextEditingController(
       text: (e.amount.cents / 100).toStringAsFixed(2),
     );
+    final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Modifier la dépense'),
+        title: Text(l10n.editExpenseTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Marchand')),
+            TextField(
+              controller: titleCtrl,
+              decoration: InputDecoration(hintText: l10n.editExpenseMerchantHint),
+            ),
             TextField(
               controller: amountCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Montant'),
+              decoration: InputDecoration(labelText: l10n.expenseAmount),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Enregistrer')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancelBtn)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.saveBtn)),
         ],
       ),
     );
@@ -211,7 +215,10 @@ class ExpensesScreen extends ConsumerWidget {
                           SiphoListRow(
                             title: e.title,
                             subtitle: note,
-                            trailing: e.amount.format(),
+                            trailing: Money(
+                              cents: e.mainCents,
+                              currency: user.currency,
+                            ).format(),
                             onTap: () => _editExpense(context, ref, e),
                           ),
                           const SiphoSeparator(margin: EdgeInsets.only(top: 12)),
