@@ -99,14 +99,14 @@ export function prerequisiteOf(lessonId: string): LessonId | null {
   return index > 0 ? ALL_LESSON_IDS[index - 1] : null;
 }
 
-/** Server-generated lessons: `gen_001`, `gen_002`, … stored in `users/{uid}/aiLessons`. */
-export const GENERATED_LESSON_ID = /^gen_(\d{3})$/;
+/** Server-generated lessons: `gen_001`, `gen_002`, … with no last index. */
+export const GENERATED_LESSON_ID = /^gen_(\d+)$/;
 
 export function generatedLessonIndex(lessonId: string): number | null {
   const match = GENERATED_LESSON_ID.exec(lessonId);
   if (!match) return null;
   const index = Number(match[1]);
-  if (!Number.isInteger(index) || index < 1 || index > 999) return null;
+  if (!Number.isInteger(index) || index < 1) return null;
   return index;
 }
 
@@ -130,8 +130,9 @@ export function corePathCompleted(completed: ReadonlySet<string>): boolean {
 }
 
 /**
- * A generated lesson unlocks only after the static path, then one by one.
+ * A generated lesson unlocks one by one, as soon as it has been written.
  * The document must also exist; `completeLesson` checks that separately.
+ * gen_001 is playable without finishing the 12 starters.
  */
 export function isGeneratedLessonUnlocked(
   lessonId: string,
@@ -139,7 +140,6 @@ export function isGeneratedLessonUnlocked(
 ): boolean {
   const index = generatedLessonIndex(lessonId);
   if (index === null) return false;
-  if (!corePathCompleted(completed)) return false;
   if (index === 1) return true;
   const previous = previousGeneratedLessonId(lessonId);
   return previous !== null && completed.has(previous);
