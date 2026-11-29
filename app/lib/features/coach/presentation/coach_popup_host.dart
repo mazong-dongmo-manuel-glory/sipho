@@ -8,6 +8,8 @@ import '../../../core/theme/sipho_colors.dart';
 import '../../../core/theme/sipho_palette.dart';
 import '../../../core/theme/sipho_typography.dart';
 import '../../../core/widgets/sipho_button_3d.dart';
+import '../../auth/data/user_profile_provider.dart';
+import '../../insights/domain/advice_money.dart';
 import '../data/coach_repository.dart';
 import '../domain/coach_tip.dart';
 
@@ -79,18 +81,24 @@ class _CoachPopupHostState extends ConsumerState<CoachPopupHost>
 
   Future<void> _showDialog(CoachTip tip) async {
     _dialogOpen = true;
-    final l10n = AppLocalizations.of(context);
-    await _markShown(tip.tipId);
-    if (!mounted) {
+    final navContext = siphoRouter.routerDelegate.navigatorKey.currentContext;
+    if (!mounted || navContext == null || !navContext.mounted) {
       _dialogOpen = false;
       return;
     }
+    final l10n = AppLocalizations.of(navContext);
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) => _CoachTipDialog(tip: tip, l10n: l10n),
-    );
+    try {
+      await showDialog<void>(
+        context: navContext,
+        barrierDismissible: true,
+        builder: (ctx) => _CoachTipDialog(tip: tip, l10n: l10n),
+      );
+      await _markShown(tip.tipId);
+    } catch (_) {
+      _dialogOpen = false;
+      return;
+    }
     _dialogOpen = false;
   }
 
@@ -104,14 +112,18 @@ class _CoachPopupHostState extends ConsumerState<CoachPopupHost>
   }
 }
 
-class _CoachTipDialog extends StatelessWidget {
+class _CoachTipDialog extends ConsumerWidget {
   const _CoachTipDialog({required this.tip, required this.l10n});
 
   final CoachTip tip;
   final AppLocalizations l10n;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locale = Localizations.localeOf(context).toString();
+    final currency = ref.watch(userProfileProvider).currency;
+    final title = rewriteAdviceMoney(tip.title, currency, locale);
+    final body = rewriteAdviceMoney(tip.body, currency, locale);
     return Dialog(
       backgroundColor: SiphoPalette.surface(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -149,7 +161,7 @@ class _CoachTipDialog extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                tip.title,
+                title,
                 style: SiphoTypography.title.copyWith(
                   fontSize: 20,
                   color: SiphoPalette.textPrimary(context),
@@ -159,7 +171,7 @@ class _CoachTipDialog extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              tip.body,
+              body,
               style: SiphoTypography.body.copyWith(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,

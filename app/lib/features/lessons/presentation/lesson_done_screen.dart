@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import '../../../app/l10n/app_localizations.dart';
 import '../../../core/firebase/cloud_functions_service.dart';
+import '../../../core/theme/sipho_colors.dart';
 import '../../../core/theme/sipho_palette.dart';
 import '../../../core/theme/sipho_typography.dart';
 import '../../../core/widgets/sipho_button_3d.dart';
 import '../../../core/widgets/sipho_list_row.dart';
+import '../../../core/widgets/sipho_lottie.dart';
 
 /// Frame 17 · Leçon terminée · `completeLesson` avec le vrai lessonId.
 class LessonDoneScreen extends ConsumerStatefulWidget {
@@ -29,6 +33,8 @@ class LessonDoneScreen extends ConsumerStatefulWidget {
 
 class _LessonDoneScreenState extends ConsumerState<LessonDoneScreen> {
   bool _sent = false;
+  bool _sending = false;
+  String? _error;
   int _awardedXp = 0;
 
   @override
@@ -39,23 +45,39 @@ class _LessonDoneScreenState extends ConsumerState<LessonDoneScreen> {
   }
 
   Future<void> _submit() async {
-    if (_sent) return;
-    _sent = true;
+    if (_sent || _sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
     final result = await ref.read(cloudFunctionsServiceProvider).completeLesson(
           lessonId: widget.lessonId,
           score: widget.perfect ? 100 : 70,
           durationSeconds: widget.durationSeconds < 2 ? 2 : widget.durationSeconds,
         );
     if (!mounted) return;
+    if (result['status'] == 'error') {
+      setState(() {
+        _sending = false;
+        _error = result['message']?.toString();
+      });
+      return;
+    }
+    _sent = true;
     final serverXp = (result['xpGained'] as num?)?.toInt() ??
         (result['xp'] as num?)?.toInt();
-    if (serverXp != null) {
-      setState(() => _awardedXp = serverXp);
-    }
+    unawaited(
+      ref.read(cloudFunctionsServiceProvider).generateNextLesson(count: 3),
+    );
+    setState(() {
+      _sending = false;
+      if (serverXp != null) _awardedXp = serverXp;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final minutes = widget.durationSeconds ~/ 60;
     final seconds = (widget.durationSeconds % 60).toString().padLeft(2, '0');
 
@@ -70,19 +92,41 @@ class _LessonDoneScreenState extends ConsumerState<LessonDoneScreen> {
                 child: ListView(
                   children: [
                     Text(
-                      'Leçon terminée',
+                      l10n.lessonDoneTitle,
                       style: SiphoTypography.title.copyWith(
                         fontSize: 28,
                         color: SiphoPalette.textPrimary(context),
                       ),
                     ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        style: SiphoTypography.body.copyWith(
+                          color: SiphoColors.accentTerra,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     SizedBox(
-                      width: 140,
-                      height: 140,
-                      child: SvgPicture.asset(
-                        'assets/images/sipho_celebrating.svg',
-                        fit: BoxFit.contain,
+                      width: 180,
+                      height: 160,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          const SiphoLottie(
+                            asset: 'assets/animations/confetti_celebration.json',
+                            width: 180,
+                            height: 160,
+                          ),
+                          SvgPicture.asset(
+                            'assets/images/sipho_celebrating.svg',
+                            width: 120,
+                            height: 120,
+                            fit: BoxFit.contain,
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -98,9 +142,17 @@ class _LessonDoneScreenState extends ConsumerState<LessonDoneScreen> {
                 ),
               ),
               SiphoButton3D(
-                label: 'Continuer',
+                label: l10n.continueBtn,
                 variant: SiphoButtonVariant.dark,
-                onPressed: () => context.go('/learn'),
+                onPressed: _sending
+                    ? null
+                    : () {
+                        if (!_sent) {
+                          _submit();
+                          return;
+                        }
+                        context.go('/learn');
+                      },
               ),
             ],
           ),

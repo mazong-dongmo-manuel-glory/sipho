@@ -204,6 +204,7 @@
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
+				A7E4C1B92F1A4E9B8C7D6E01 /* Select Firebase config */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				2DB8CE18E862F50C48B78E7A /* [CP] Embed Pods Frameworks */,
@@ -357,6 +358,21 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		A7E4C1B92F1A4E9B8C7D6E01 /* Select Firebase config */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${SRCROOT}/Runner/Firebase/GoogleService-Info-Prod.plist",
+			);
+			name = "Select Firebase config";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  cp \"${SRCROOT}/Runner/Firebase/GoogleService-Info-Prod.plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\nfi\n";
+		};
 		9740EEB61CF901F6004384FC /* Run Script */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -508,8 +524,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.246057291906-8s8j9qik7m29iff7btp8rbmvt6m2pihc";
 				PRODUCT_BUNDLE_IDENTIFIER = com.cargonomade.sipho.staging;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SIPHO_DISPLAY_NAME = "Sipho Dev";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
@@ -694,8 +712,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.246057291906-8s8j9qik7m29iff7btp8rbmvt6m2pihc";
 				PRODUCT_BUNDLE_IDENTIFIER = com.cargonomade.sipho.staging;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SIPHO_DISPLAY_NAME = "Sipho Dev";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -718,8 +738,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.cargonomade.sipho.staging;
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.303740226831-pcttvf5iu8bkemhhnn42thfbsv0f19jq";
+				PRODUCT_BUNDLE_IDENTIFIER = com.cargonomade.sipho;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SIPHO_DISPLAY_NAME = Sipho;
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";

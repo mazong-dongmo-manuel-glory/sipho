@@ -19,6 +19,11 @@ describe("economyNews", () => {
     const cm = googleNewsRssUrl("CM");
     expect(cm).toContain("gl=CM");
     expect(decodeURIComponent(cm)).toMatch(/FCFA|Cameroun/);
+
+    const ng = googleNewsRssUrl("NG");
+    expect(ng).toContain("gl=NG");
+    expect(ng).toContain("ceid=NG%3Aen");
+    expect(decodeURIComponent(ng)).toMatch(/inflation|economy/);
   });
 
   test("gnews URL only for CA/FR/WORLD when key present", () => {

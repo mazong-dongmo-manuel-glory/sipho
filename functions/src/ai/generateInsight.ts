@@ -9,6 +9,7 @@ import {
   requireAuthUid,
 } from "../shared/security";
 import { logger } from "../shared/logger";
+import { promptCurrencyRule, rewriteSpokenMoney, speakableAmount } from "../shared/advice";
 import { callGeminiJson } from "./geminiClient";
 
 const db = (): Firestore => getFirestore();
@@ -151,14 +152,25 @@ export const generateInsight = onCall(
     });
 
     const advice = await callGeminiCoach(prompt, uid);
+    const title = rewriteSpokenMoney(advice.title, currency);
+    const body = rewriteSpokenMoney(advice.body, currency);
+    const actionStep = rewriteSpokenMoney(advice.actionStep, currency);
 
     const insightRef = db().collection(`users/${uid}/insights`).doc();
     await insightRef.set({
-      title: advice.title,
-      content: advice.body,
-      actionStep: advice.actionStep,
+      title,
+      content: body,
+      actionStep,
       recommendedLessonId: advice.recommendedLessonId,
-      questSuggestions: advice.suggestedQuest ? [advice.suggestedQuest] : [],
+      questSuggestions: advice.suggestedQuest
+        ? [
+            {
+              ...advice.suggestedQuest,
+              name: rewriteSpokenMoney(advice.suggestedQuest.name, currency),
+              description: rewriteSpokenMoney(advice.suggestedQuest.description, currency),
+            },
+          ]
+        : [],
       focusTopic,
       monthKey,
       locale,
@@ -172,8 +184,8 @@ export const generateInsight = onCall(
         .collection(`users/${uid}/quests`)
         .add({
           templateId: "ai_coach",
-          name: advice.suggestedQuest.name,
-          description: advice.suggestedQuest.description,
+          name: rewriteSpokenMoney(advice.suggestedQuest.name, currency),
+          description: rewriteSpokenMoney(advice.suggestedQuest.description, currency),
           type: advice.suggestedQuest.type,
           target: advice.suggestedQuest.target,
           progress: 0,
@@ -218,32 +230,34 @@ interface CoachPromptInput {
 
 function buildCoachPrompt(ctx: CoachPromptInput): string {
   const lang = ctx.locale === "fr" ? "French" : "English";
+  const say = (cents: number) => speakableAmount(cents, ctx.currency);
   const categoryLines =
     Object.entries(ctx.categoryCents)
       .sort(([, a], [, b]) => b - a)
-      .map(([cat, cents]) => `${cat}: ${cents} cents`)
+      .map(([cat, cents]) => `${cat}: ${say(cents)}`)
       .join(", ") || "none";
   const envelopeLines =
     Object.entries(ctx.envelopeLimits)
-      .map(([cat, cents]) => `${cat} limit: ${cents} cents`)
+      .map(([cat, cents]) => `${cat} limit: ${say(cents)}`)
       .join(", ") || "none";
   const nextUnfinishedLesson =
     ALLOWED_LESSON_IDS.find((id) => !ctx.completedLessons.includes(id)) ?? "track_spending";
 
   return `You are Sipho, a warm educational money coach. Reply in ${lang}.
 STRICT RULES:
-- Use ONLY the integer-cent figures provided below (100 cents = 1 unit of ${ctx.currency}).
-- NEVER invent inflation rates, interest rates, tax brackets, percentages not directly computable from the integers below, or prices.
+- ${promptCurrencyRule(ctx.currency)}
+- Use ONLY the amounts provided below. Do not convert them and do not restate them in another unit.
+- NEVER invent inflation rates, interest rates, tax brackets, percentages not directly computable from the amounts below, or prices.
 - NEVER name any bank, card, broker, ETF, or specific financial product.
 - Educational guidance only — never personalized tax, legal, or investment advice.
 
 Context (no PII):
-- Country code: ${ctx.countryCode}, Currency: ${ctx.currency}, Month: ${ctx.monthKey}
+- Country code: ${ctx.countryCode}, Currency the learner uses: ${ctx.currency}, Month: ${ctx.monthKey}
 - User goal: ${ctx.goal}, Requested focus: ${ctx.focusTopic}
-- Monthly net income: ${ctx.incomeCents > 0 ? `${ctx.incomeCents} cents` : "not set"}
-- Active fixed base total: ${ctx.fixedCents} cents (envelopes: ${envelopeLines})
-- Variable spending this month: ${ctx.variableCents} cents (${categoryLines})
-- Remaining after income and fixed base: ${ctx.remainingCents === null ? "unknown (income not set)" : `${ctx.remainingCents} cents`}
+- Monthly net income: ${ctx.incomeCents > 0 ? say(ctx.incomeCents) : "not set"}
+- Active fixed base total: ${say(ctx.fixedCents)} (envelopes: ${envelopeLines})
+- Variable spending this month: ${say(ctx.variableCents)} (${categoryLines})
+- Remaining after income and fixed base: ${ctx.remainingCents === null ? "unknown (income not set)" : say(ctx.remainingCents)}
 - Next unfinished lesson ID: ${nextUnfinishedLesson}
 
 Return valid JSON only:

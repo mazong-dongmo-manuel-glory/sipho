@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/money/money.dart';
 import '../../../core/theme/sipho_colors.dart';
 import '../../../core/theme/sipho_palette.dart';
 import '../../../core/theme/sipho_typography.dart';
 import '../../../core/widgets/sipho_button_3d.dart';
 import '../../../core/widgets/sipho_list_row.dart';
+import '../../auth/data/user_profile_provider.dart';
+import '../../lessons/domain/lesson_catalog.dart';
+import '../../profile/data/goals_provider.dart';
 import '../data/insights_provider.dart';
+import '../domain/advice_money.dart';
 
 /// Frame 23 · Conseil · insight Firestore + `generateInsight`.
 class InsightsScreen extends ConsumerStatefulWidget {
@@ -50,6 +55,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   @override
   Widget build(BuildContext context) {
     final asyncInsight = ref.watch(insightsProvider);
+    final user = ref.watch(userProfileProvider);
+    final goals = ref.watch(goalsProvider);
+    final locale = Localizations.localeOf(context).toString();
+    final fr = Localizations.localeOf(context).languageCode.startsWith('fr');
+    String say(String text) => rewriteAdviceMoney(text, user.currency, locale);
 
     return Scaffold(
       backgroundColor: SiphoPalette.background(context),
@@ -82,12 +92,21 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   ),
                   data: (insight) {
                     final title = insight?.title.isNotEmpty == true
-                        ? insight!.title
+                        ? say(insight!.title)
                         : 'Conseil de Sipho';
                     final body = insight?.body.isNotEmpty == true
-                        ? insight!.body
+                        ? say(insight!.body)
                         : 'Génère un conseil à partir de ton mois en cours.';
-                    final action = insight?.actionStep ?? '';
+                    final action = insight == null ? '' : say(insight.actionStep);
+                    final lesson = insight?.recommendedLessonId == null
+                        ? null
+                        : lessonDefById(insight!.recommendedLessonId!);
+                    final lessonTitle = lesson == null
+                        ? null
+                        : (fr ? lesson.titleFr : lesson.titleEn);
+                    final goal = lesson?.id == 'savings_goal' && goals.isNotEmpty
+                        ? goals.first
+                        : null;
                     return ListView(
                       children: [
                         Text(
@@ -142,13 +161,19 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                             ],
                           ),
                         ),
-                        if (insight?.recommendedLessonId != null) ...[
+                        if (lessonTitle != null) ...[
                           const SizedBox(height: 12),
                           SiphoListRow(
-                            title: 'Leçon suggérée',
-                            trailing: insight!.recommendedLessonId!,
+                            title: fr ? 'Leçon suggérée' : 'Suggested lesson',
+                            subtitle: goal == null
+                                ? null
+                                : '${goal.title} · ${Money(cents: goal.savedCents, currency: user.currency).formatWhole(locale)} / ${Money(cents: goal.targetCents, currency: user.currency).formatWhole(locale)}',
+                            trailing: lessonTitle,
                             showChevron: true,
-                            onTap: () => context.push('/learn'),
+                            onTap: () => context.push('/lesson/card', extra: {
+                              'id': lesson!.id,
+                              'title': lessonTitle,
+                            }),
                           ),
                         ],
                         const SizedBox(height: 16),

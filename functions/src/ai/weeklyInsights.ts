@@ -5,6 +5,7 @@ import { normalizeGameState } from "../shared/gameState";
 import { deadlineGuard, forEachDocument } from "../shared/pagination";
 import { logger } from "../shared/logger";
 import { callGeminiJson } from "./geminiClient";
+import { promptCurrencyRule, rewriteSpokenMoney, speakableAmount } from "../shared/advice";
 
 const db = (): Firestore => getFirestore();
 
@@ -28,6 +29,7 @@ type GeminiInsight = z.infer<typeof GeminiInsightSchema>;
 interface UserProfile {
   locale?: string;
   countryCode?: string;
+  currency?: string;
 }
 
 interface WeeklySummary {
@@ -73,13 +75,17 @@ export const weeklyInsights = onSchedule(
 async function generateUserInsight(uid: string, profile: UserProfile): Promise<void> {
   const locale = profile.locale === "en" ? "en" : "fr";
   const country = typeof profile.countryCode === "string" ? profile.countryCode : "unknown";
+  const currency =
+    typeof profile.currency === "string" && profile.currency.length === 3
+      ? profile.currency
+      : "CAD";
 
   const summary = await buildWeeklySummary(uid);
   if (summary.totalExpenseCents <= 0 && summary.lessonCount <= 0) {
     return;
   }
 
-  const prompt = buildInsightPrompt(summary, locale, country);
+  const prompt = buildInsightPrompt(summary, locale, country, currency);
   const insight = await callGemini(prompt, uid);
   if (!insight) return;
 
@@ -87,8 +93,12 @@ async function generateUserInsight(uid: string, profile: UserProfile): Promise<v
   await db().doc(`users/${uid}/insights/${weekKey}`).set({
     weekKey,
     locale,
-    content: insight.text,
-    questSuggestions: insight.quests,
+    content: rewriteSpokenMoney(insight.text, currency),
+    questSuggestions: insight.quests.map((quest) => ({
+      ...quest,
+      name: rewriteSpokenMoney(quest.name, currency),
+      description: rewriteSpokenMoney(quest.description, currency),
+    })),
     dismissed: false,
     createdAt: FieldValue.serverTimestamp(),
   });
@@ -99,8 +109,8 @@ async function generateUserInsight(uid: string, profile: UserProfile): Promise<v
       const ref = db().collection(`users/${uid}/quests`).doc();
       batch.set(ref, {
         templateId: "ai_weekly",
-        name: quest.name,
-        description: quest.description,
+        name: rewriteSpokenMoney(quest.name, currency),
+        description: rewriteSpokenMoney(quest.description, currency),
         type: quest.type,
         target: quest.target,
         rewardXp: 20,
@@ -163,12 +173,21 @@ async function buildWeeklySummary(uid: string): Promise<WeeklySummary> {
   };
 }
 
-function buildInsightPrompt(summary: WeeklySummary, locale: string, country: string): string {
+function buildInsightPrompt(
+  summary: WeeklySummary,
+  locale: string,
+  country: string,
+  currency: string
+): string {
   const lang = locale === "fr" ? "French" : "English";
+  const say = (cents: number) => speakableAmount(cents, currency);
+  const categories =
+    summary.topCategories.map((c) => `${c.category}: ${say(c.cents)}`).join(", ") || "none";
   return `You are Sipho, a friendly money coach for country code ${country}.
-Reply in ${lang}. Use ONLY the integer cents below. Do NOT invent any rate, tax, price, bank, or financial product.
-- Total spent in the last 7 days: ${summary.totalExpenseCents} cents
-- Top categories: ${summary.topCategories.map((c) => `${c.category}: ${c.cents} cents`).join(", ") || "none"}
+Reply in ${lang}. ${promptCurrencyRule(currency)}
+Use ONLY the amounts below. Do not convert them. Do NOT invent any rate, tax, price, bank, or financial product.
+- Total spent in the last 7 days: ${say(summary.totalExpenseCents)}
+- Top categories: ${categories}
 - Completed lessons: ${summary.lessonCount}
 - Current streak: ${summary.streak}
 

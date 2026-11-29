@@ -22,6 +22,7 @@ import '../../fixed_expenses/data/fixed_expenses_provider.dart';
 import '../../gamification/data/game_state_provider.dart';
 import '../../gamification/data/quests_provider.dart';
 import '../../insights/data/insights_provider.dart';
+import '../../insights/domain/advice_money.dart';
 import 'home_gauge_sheet.dart';
 import 'home_goal_tracker.dart';
 
@@ -440,6 +441,7 @@ class _HomeDigestSection extends ConsumerWidget {
     final expenses = ref.watch(expensesProvider);
     final eco = ref.watch(economyProvider);
     final insight = ref.watch(insightsProvider).valueOrNull;
+    final advice = ref.watch(insightAdviceStatusProvider);
 
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day)
@@ -449,7 +451,7 @@ class _HomeDigestSection extends ConsumerWidget {
       final d = DateTime(e.date.year, e.date.month, e.date.day);
       final diff = d.difference(start).inDays;
       if (diff < 0 || diff > 6) continue;
-      dayTotals[diff] += e.amount.cents;
+      dayTotals[diff] += e.mainCents;
     }
     final maxDay = dayTotals.fold<int>(0, (a, b) => a > b ? a : b);
     final weekSum = dayTotals.fold<int>(0, (a, b) => a + b);
@@ -459,10 +461,16 @@ class _HomeDigestSection extends ConsumerWidget {
 
     final fxRate = eco.fxRates[currency.toUpperCase()];
     final tip = (insight?.body.isNotEmpty == true)
-        ? insight!.body
+        ? rewriteAdviceMoney(insight!.body, currency, locale.toString())
         : (insight?.title.isNotEmpty == true)
-            ? insight!.title
-            : l10n.homeTipFallback;
+            ? rewriteAdviceMoney(insight!.title, currency, locale.toString())
+            : advice.busy
+                ? l10n.homeTipLoading
+                : advice.errorCode == 'failed-precondition'
+                    ? l10n.homeTipNeedNumbers
+                    : advice.errorCode != null
+                        ? l10n.homeTipAiUnavailable
+                        : l10n.homeTipFallback;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -570,7 +578,35 @@ class _HomeDigestSection extends ConsumerWidget {
                   color: SiphoPalette.textPrimary(context),
                 ),
               ),
-              if (eco.summary.isNotEmpty) ...[
+              if (eco.headlines.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  eco.headlines.first.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SiphoTypography.label.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: SiphoPalette.textSecondary(context),
+                    height: 1.3,
+                  ),
+                ),
+              ],
+              if (eco.cards.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  eco.cards
+                      .take(3)
+                      .map((c) => '${c.title} ${c.value ?? ''}'.trim())
+                      .join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SiphoTypography.label.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: SiphoPalette.textSecondary(context),
+                    height: 1.3,
+                  ),
+                ),
+              ] else if (eco.headlines.isEmpty && eco.summary.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(
                   eco.summary,

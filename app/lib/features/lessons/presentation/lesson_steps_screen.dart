@@ -78,8 +78,8 @@ class _LessonStepsScreenState extends State<LessonStepsScreen> {
                 children: [
                   if (widget.kind == LessonStepKind.card) ...[
                     SiphoPageHeader(
-                      title: l10n.lessonCardHeading,
-                      lead: l10n.lessonCardLead,
+                      title: widget.title,
+                      lead: content.cardBody(fr),
                     ),
                     const SizedBox(height: 16),
                     Align(
@@ -93,28 +93,10 @@ class _LessonStepsScreenState extends State<LessonStepsScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      content.cardBody(fr),
-                      style: SiphoTypography.body.copyWith(
-                        fontSize: 16,
-                        color: SiphoPalette.textPrimary(context),
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.lessonCardSource,
-                      style: SiphoTypography.label.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: SiphoPalette.textSecondary(context),
-                      ),
-                    ),
                   ] else if (widget.kind == LessonStepKind.trueFalse) ...[
                     SiphoPageHeader(
-                      title: l10n.lessonTfHeading,
-                      lead: l10n.lessonTfLead,
+                      title: content.statement(fr),
+                      lead: widget.title,
                     ),
                     const SizedBox(height: 16),
                     Align(
@@ -146,14 +128,12 @@ class _LessonStepsScreenState extends State<LessonStepsScreen> {
                         _checked = true;
                       }),
                     ),
-                    if (_checked) ...[
+                    if (_checked && _trueFalseAnswer != null) ...[
                       const SizedBox(height: 16),
                       Text(
-                        _trueFalseAnswer == true
-                            ? l10n.lessonTfCorrect
-                            : l10n.lessonTfWrong,
+                        content.statementFeedback(fr, _trueFalseAnswer!),
                         style: SiphoTypography.bodyBold.copyWith(
-                          color: _trueFalseAnswer == true
+                          color: _trueFalseAnswer == content.statementIsTrue
                               ? SiphoColors.primary
                               : SiphoColors.accentTerra,
                         ),
@@ -167,43 +147,25 @@ class _LessonStepsScreenState extends State<LessonStepsScreen> {
                         color: SiphoPalette.textSecondary(context),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.lessonCardSource,
-                      style: SiphoTypography.label.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: SiphoPalette.textSecondary(context),
-                      ),
-                    ),
                   ] else ...[
                     SiphoPageHeader(
-                      title: l10n.lessonSimHeading,
-                      lead: l10n.lessonSimLead,
+                      title: content.question(fr),
+                      lead: widget.title,
                     ),
                     const SizedBox(height: 20),
-                    _SimOption(
-                      label: l10n.lessonSimOptA,
-                      selected: _simChoice == 0,
-                      onTap: () => setState(() => _simChoice = 0),
-                    ),
-                    const SizedBox(height: 10),
-                    _SimOption(
-                      label: l10n.lessonSimOptB,
-                      selected: _simChoice == 1,
-                      onTap: () => setState(() => _simChoice = 1),
-                    ),
-                    const SizedBox(height: 10),
-                    _SimOption(
-                      label: l10n.lessonSimOptC,
-                      selected: _simChoice == 2,
-                      onTap: () => setState(() => _simChoice = 2),
-                    ),
+                    for (var i = 0; i < content.options(fr).length; i++) ...[
+                      _SimOption(
+                        label: content.options(fr)[i],
+                        selected: _simChoice == i,
+                        onTap: () => setState(() => _simChoice = i),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     if (_simChoice != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 6),
                       Text(
-                        _simChoice == 1
-                            ? l10n.lessonSimFeedbackGood
+                        _simChoice == content.correctIndex
+                            ? content.explain(fr)
                             : l10n.lessonSimFeedbackOther,
                         style: SiphoTypography.bodyBold.copyWith(
                           color: SiphoPalette.textPrimary(context),
@@ -219,18 +181,29 @@ class _LessonStepsScreenState extends State<LessonStepsScreen> {
               child: SiphoButton3D(
                 label: l10n.continueBtn,
                 variant: SiphoButtonVariant.dark,
-                onPressed: () {
-                  final extra = {
-                    'id': widget.lessonId,
-                    'title': widget.title,
-                  };
-                  if (widget.kind == LessonStepKind.card) {
-                    context.pushReplacement('/lesson/true-false', extra: extra);
-                  } else if (widget.kind == LessonStepKind.trueFalse) {
-                    context.pushReplacement('/lesson/simulation', extra: extra);
-                  } else {
-                    context.pushReplacement('/quiz', extra: extra);
-                  }
+                onPressed: switch (widget.kind) {
+                  LessonStepKind.card => () {
+                      context.pushReplacement('/lesson/true-false', extra: {
+                        'id': widget.lessonId,
+                        'title': widget.title,
+                      });
+                    },
+                  LessonStepKind.trueFalse => !_checked
+                      ? null
+                      : () {
+                          context.pushReplacement('/quiz', extra: {
+                            'id': widget.lessonId,
+                            'title': widget.title,
+                          });
+                        },
+                  LessonStepKind.simulation => _simChoice == null
+                      ? null
+                      : () {
+                          context.pushReplacement('/quiz', extra: {
+                            'id': widget.lessonId,
+                            'title': widget.title,
+                          });
+                        },
                 },
               ),
             ),

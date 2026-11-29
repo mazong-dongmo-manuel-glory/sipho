@@ -172,12 +172,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: '${prefs.preferredHour} h',
               onTap: () => _pickHour(prefs),
             ),
-            const SiphoSeparator(),
-            SiphoListRow(
-              title: 'Exemples de notifications',
-              showChevron: true,
-              onTap: () => context.push('/notifications/examples'),
-            ),
             const SizedBox(height: 24),
             SiphoButton3D(
               label: 'Se déconnecter',

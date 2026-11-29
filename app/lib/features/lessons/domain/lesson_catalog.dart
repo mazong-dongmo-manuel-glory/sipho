@@ -68,6 +68,20 @@ const kLessonCatalog = <LessonUnit>[
   ),
 ];
 
+LessonDef? lessonDefById(String raw) {
+  final normalized = raw.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  final aliases = <String>{
+    normalized,
+    if (normalized == 'saving_goal' || normalized == 'savingsgoal') 'savings_goal',
+  };
+  for (final unit in kLessonCatalog) {
+    for (final lesson in unit.lessons) {
+      if (aliases.contains(lesson.id)) return lesson;
+    }
+  }
+  return null;
+}
+
 List<String> get kAllLessonIds => [
       for (final u in kLessonCatalog) ...u.lessons.map((l) => l.id),
     ];
@@ -80,6 +94,13 @@ String? prerequisiteOf(String lessonId) {
 }
 
 bool isLessonUnlocked(String lessonId, Set<String> completed) {
+  final generated = RegExp(r'^gen_(\d+)$').firstMatch(lessonId);
+  if (generated != null) {
+    final index = int.tryParse(generated.group(1) ?? '') ?? 0;
+    if (index <= 1) return index == 1;
+    final previous = 'gen_${(index - 1).toString().padLeft(3, '0')}';
+    return completed.contains(previous);
+  }
   final prereq = prerequisiteOf(lessonId);
   if (prereq == null) return true;
   return completed.contains(prereq);

@@ -74,6 +74,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'No connection. Check your network and try again.';
 
   @override
+  String get authErrorEmail => 'Incorrect email or password.';
+
+  @override
+  String get loginEmailHint => 'Email';
+
+  @override
+  String get loginPasswordHint => 'Password';
+
+  @override
+  String get loginEmailCta => 'Continue with email';
+
+  @override
   String get welcomeWordmark => 'sipho';
 
   @override
@@ -409,6 +421,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeTipFallback =>
       'Log one expense today — Sipho will help you see clearly.';
+
+  @override
+  String get homeTipLoading => 'Sipho is preparing advice from your numbers…';
+
+  @override
+  String get homeTipNeedNumbers =>
+      'Add income, a bill, or an expense to receive advice.';
+
+  @override
+  String get homeTipAiUnavailable =>
+      'AI advice is unavailable right now. Try again from Advice.';
 
   @override
   String get fabAddManual => 'Log an expense';
@@ -1666,6 +1689,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get giftNothingNew => 'This gift has already been opened.';
+
+  @override
+  String giftQuestsReady(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count quests to open',
+      one: '1 quest to open',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get giftNeedQuest => 'Finish a quest to unlock your gift.';
 
   @override
   String get giftThanks => 'THANKS, SIPHO!';
@@ -3016,13 +3053,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ecoHubLead => 'Always a source and a date. Never invented.';
 
   @override
-  String get ecoHubCardTitle => 'Food inflation · Canada';
+  String get ecoHubCardTitle => 'Official indicators';
 
   @override
-  String get ecoHubCardBody => '3.4% · ≈ +\$11/mo on groceries';
+  String get ecoHubCardBody =>
+      'Official figures show up here once a dated source answers.';
 
   @override
-  String get ecoHubCardSource => 'Source · StatCan · Nov 12, 2026';
+  String get ecoHubCardSource => 'Source and date come from the feed.';
 
   @override
   String get ecoHistoryHeading => 'Indicator history';

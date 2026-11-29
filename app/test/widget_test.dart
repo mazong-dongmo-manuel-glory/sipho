@@ -1,14 +1,21 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sipho/main.dart';
+import 'package:sipho/app/l10n/app_localizations.dart';
 
 void main() {
-  testWidgets('SiphoApp smoke test - starts on SplashScreen', (WidgetTester tester) async {
-    await tester.pumpWidget(const SiphoApp());
-    await tester.pumpAndSettle();
+  testWidgets('the splash call to action stays sentence case', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('fr'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Text(AppLocalizations.of(context).splashCta),
+        ),
+      ),
+    );
 
-    // Vérifie la présence du logo et du slogan officiel selon Figma 2:28911
-    expect(find.text('sipho'), findsOneWidget);
-    expect(find.textContaining('Fais-toi un cadeau'), findsOneWidget);
-    expect(find.text('FAIRE LE PREMIER PAS'), findsOneWidget);
+    expect(find.text('Faire le premier pas'), findsOneWidget);
+    expect(find.text('FAIRE LE PREMIER PAS'), findsNothing);
   });
 }

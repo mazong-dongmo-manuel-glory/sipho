@@ -75,7 +75,7 @@ class BudgetsNotifier extends StateNotifier<List<BudgetCategory>> {
     for (final e in expenses) {
       if (e.date.year != now.year || e.date.month != now.month) continue;
       final key = normalizeCategory(e.category);
-      spent[key] = (spent[key] ?? 0) + e.amount.cents;
+      spent[key] = (spent[key] ?? 0) + e.mainCents;
     }
 
     final keys = {..._limits.keys, ...spent.keys};

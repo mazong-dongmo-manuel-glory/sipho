@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/firebase/cloud_functions_service.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/data/user_profile_provider.dart';
@@ -49,7 +50,7 @@ class EconomySnapshot {
     this.source,
     this.headlines = const [],
     this.cards = const [],
-    this.fxBase = 'EUR',
+    this.fxBase = 'USD',
     this.fxRates = const {},
     this.loading = false,
     this.error,
@@ -87,6 +88,7 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
 
   final Ref _ref;
   final _subs = <StreamSubscription>[];
+  String? _refreshedFor;
 
   void _bind() {
     void reload() {
@@ -101,9 +103,11 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
         return;
       }
       final country = _ref.read(userProfileProvider).countryCode.toUpperCase();
+      final currency = _ref.read(userProfileProvider).currency.toUpperCase();
       final locale = _ref.read(userProfileProvider).locale;
       final fr = locale.toLowerCase().startsWith('fr');
       state = state.copyWith(loading: true, countryCode: country, error: null);
+      _ensureMarket(country, currency);
 
       final db = _ref.read(firestoreProvider);
       _subs.add(db.doc('economy/$country').snapshots().listen((snap) {
@@ -125,15 +129,20 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
         if (rawCards is List) {
           for (final raw in rawCards.take(12)) {
             if (raw is! Map) continue;
-            final title = (raw['title'] ??
+            final localizedTitle = fr
+                ? (raw['titleFr'] ?? raw['title'])
+                : (raw['titleEn'] ?? raw['title']);
+            final title = (localizedTitle ??
                     raw['label'] ??
                     raw['name'] ??
                     raw['id'] ??
                     '')
                 .toString();
             if (title.isEmpty) continue;
-            final value = (raw['value'] ?? raw['display'] ?? raw['rate'])
-                ?.toString();
+            final localizedValue =
+                fr ? (raw['valueFr'] ?? raw['value']) : (raw['valueEn'] ?? raw['value']);
+            final value =
+                (localizedValue ?? raw['display'] ?? raw['rate'])?.toString();
             cards.add(EconomyCard(
               title: title,
               value: value,
@@ -147,8 +156,8 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
         state = state.copyWith(
           summary: summary.isEmpty
               ? (fr
-                  ? 'Les indicateurs officiels arrivent bientôt pour $country.'
-                  : 'Official indicators for $country are on their way.')
+                  ? 'Pas encore d’indicateur officiel daté pour $country. Le taux et les titres du jour sont juste en dessous.'
+                  : 'No dated official indicator for $country yet. Today’s rate and headlines are just below.')
               : summary,
           source: cards.isNotEmpty ? cards.first.source : null,
           cards: cards,
@@ -158,24 +167,19 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
         state = state.copyWith(loading: false, error: e.toString());
       }));
 
-      _subs.add(db.doc('economyNews/$country').snapshots().listen((snap) {
-        final items = snap.data()?['items'] ?? snap.data()?['headlines'];
-        final headlines = <EconomyHeadline>[];
-        if (items is List) {
-          for (final raw in items.take(20)) {
-            if (raw is! Map) continue;
-            final title = (raw['title'] ?? raw['headline'] ?? '').toString();
-            if (title.isEmpty) continue;
-            headlines.add(EconomyHeadline(
-              title: title,
-              takeaway: (raw['takeaway'] ?? raw['summary'])?.toString(),
-              source: (raw['source'] ?? raw['outlet'])?.toString(),
-              dateLabel: (raw['publishedAt'] ?? raw['date'])?.toString(),
-            ));
-          }
-        }
-        state = state.copyWith(headlines: headlines, loading: false);
-      }, onError: (_) {}));
+      void listenNews(String code, {required bool replaceEmptyOnly}) {
+        _subs.add(db.doc('economyNews/$code').snapshots().listen((snap) {
+          final headlines = _headlinesOf(snap.data());
+          if (headlines.isEmpty) return;
+          if (replaceEmptyOnly && state.headlines.isNotEmpty) return;
+          state = state.copyWith(headlines: headlines, loading: false);
+        }, onError: (_) {}));
+      }
+
+      listenNews(country, replaceEmptyOnly: false);
+      if (country != 'WORLD') {
+        listenNews('WORLD', replaceEmptyOnly: true);
+      }
 
       _subs.add(db.doc('fx/latest').snapshots().listen((snap) {
         final data = snap.data();
@@ -187,7 +191,7 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
           });
         }
         state = state.copyWith(
-          fxBase: (data?['base'] as String?) ?? 'EUR',
+          fxBase: (data?['base'] as String?) ?? 'USD',
           fxRates: rates,
           loading: false,
         );
@@ -196,6 +200,32 @@ class EconomyNotifier extends StateNotifier<EconomySnapshot> {
 
     _ref.listen(authUidProvider, (_, __) => reload(), fireImmediately: true);
     _ref.listen(userProfileProvider, (_, __) => reload());
+  }
+
+  void _ensureMarket(String country, String currency) {
+    final key = '$country|$currency';
+    if (_refreshedFor == key) return;
+    _refreshedFor = key;
+    _ref.read(cloudFunctionsServiceProvider).refreshMarketData();
+  }
+
+  List<EconomyHeadline> _headlinesOf(Map<String, dynamic>? data) {
+    final items = data?['items'] ?? data?['headlines'];
+    final headlines = <EconomyHeadline>[];
+    if (items is! List) return headlines;
+    for (final raw in items.take(20)) {
+      if (raw is! Map) continue;
+      final title = (raw['plainTitle'] ?? raw['title'] ?? raw['headline'] ?? '')
+          .toString();
+      if (title.isEmpty) continue;
+      headlines.add(EconomyHeadline(
+        title: title,
+        takeaway: (raw['takeaway'] ?? raw['summary'])?.toString(),
+        source: (raw['source'] ?? raw['outlet'])?.toString(),
+        dateLabel: (raw['publishedAt'] ?? raw['date'])?.toString(),
+      ));
+    }
+    return headlines;
   }
 
   @override

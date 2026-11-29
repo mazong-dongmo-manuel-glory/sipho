@@ -21,6 +21,16 @@ class AuthRepository {
 
   Future<UserCredential> signInAnonymously() => _auth.signInAnonymously();
 
+  Future<UserCredential> signInWithEmail({
+    required String email,
+    required String password,
+  }) {
+    return _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
   Future<void> _ensureGoogle() async {
     if (_googleReady) return;
     await GoogleSignIn.instance.initialize();

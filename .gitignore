@@ -47,6 +47,8 @@ lcov.info
 # Config files Firebase (NE PAS committer les vrais fichiers)
 google-services.json
 GoogleService-Info.plist
+GoogleService-Info*.plist
+**/Firebase/GoogleService-Info*.plist
 
 # Options Firebase générées par flutterfire configure.
 # Les fichiers app/lib/core/firebase/firebase_options_{dev,staging,prod}.dart SONT commités :
@@ -142,12 +144,14 @@ captures/
 *.bak
 *.swp
 *~
+.tmp_shots/
 
 # Clés de signature (NE JAMAIS committer)
 *.jks
 *.keystore
 *.p12
 *.cer
+*.pem
 *.p8
 AuthKey_*.p8
 

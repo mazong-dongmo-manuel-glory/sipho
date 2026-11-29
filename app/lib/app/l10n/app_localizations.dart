@@ -218,6 +218,30 @@ abstract class AppLocalizations {
   /// **'No connection. Check your network and try again.'**
   String get authErrorNetwork;
 
+  /// No description provided for @authErrorEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect email or password.'**
+  String get authErrorEmail;
+
+  /// No description provided for @loginEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get loginEmailHint;
+
+  /// No description provided for @loginPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get loginPasswordHint;
+
+  /// No description provided for @loginEmailCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with email'**
+  String get loginEmailCta;
+
   /// No description provided for @welcomeWordmark.
   ///
   /// In en, this message translates to:
@@ -829,6 +853,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Log one expense today — Sipho will help you see clearly.'**
   String get homeTipFallback;
+
+  /// No description provided for @homeTipLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sipho is preparing advice from your numbers…'**
+  String get homeTipLoading;
+
+  /// No description provided for @homeTipNeedNumbers.
+  ///
+  /// In en, this message translates to:
+  /// **'Add income, a bill, or an expense to receive advice.'**
+  String get homeTipNeedNumbers;
+
+  /// No description provided for @homeTipAiUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'AI advice is unavailable right now. Try again from Advice.'**
+  String get homeTipAiUnavailable;
 
   /// No description provided for @fabAddManual.
   ///
@@ -3053,6 +3095,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This gift has already been opened.'**
   String get giftNothingNew;
+
+  /// No description provided for @giftQuestsReady.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {1 quest to open} other {{count} quests to open}}'**
+  String giftQuestsReady(int count);
+
+  /// No description provided for @giftNeedQuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish a quest to unlock your gift.'**
+  String get giftNeedQuest;
 
   /// No description provided for @giftThanks.
   ///
@@ -5541,19 +5595,19 @@ abstract class AppLocalizations {
   /// No description provided for @ecoHubCardTitle.
   ///
   /// In en, this message translates to:
-  /// **'Food inflation · Canada'**
+  /// **'Official indicators'**
   String get ecoHubCardTitle;
 
   /// No description provided for @ecoHubCardBody.
   ///
   /// In en, this message translates to:
-  /// **'3.4% · ≈ +\$11/mo on groceries'**
+  /// **'Official figures show up here once a dated source answers.'**
   String get ecoHubCardBody;
 
   /// No description provided for @ecoHubCardSource.
   ///
   /// In en, this message translates to:
-  /// **'Source · StatCan · Nov 12, 2026'**
+  /// **'Source and date come from the feed.'**
   String get ecoHubCardSource;
 
   /// No description provided for @ecoHistoryHeading.

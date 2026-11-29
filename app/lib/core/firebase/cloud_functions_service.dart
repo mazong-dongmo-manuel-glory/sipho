@@ -211,6 +211,19 @@ class CloudFunctionsService {
     }
   }
 
+  Future<Map<String, dynamic>> refreshMarketData() async {
+    try {
+      final callable = _functions.httpsCallable(
+        'refreshMarketData',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 45)),
+      );
+      final result = await callable.call();
+      return callableDataMap(result.data);
+    } catch (e) {
+      return {'status': 'error', 'message': e.toString(), 'code': _fnCode(e)};
+    }
+  }
+
   Future<Map<String, dynamic>> generateInsight({
     String focusTopic = 'general',
     bool acceptQuest = false,
@@ -232,14 +245,20 @@ class CloudFunctionsService {
     }
   }
 
-  Future<Map<String, dynamic>> generateNextLesson({String? locale}) async {
+  Future<Map<String, dynamic>> generateNextLesson({
+    String? locale,
+    int count = 1,
+  }) async {
     try {
       final callable = _functions.httpsCallable(
         'generateNextLesson',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 60)),
+        options: HttpsCallableOptions(
+          timeout: Duration(seconds: count > 1 ? 180 : 60),
+        ),
       );
       final result = await callable.call({
         if (locale != null) 'locale': locale,
+        'count': count.clamp(1, 3),
       });
       return callableDataMap(result.data);
     } catch (e) {

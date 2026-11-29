@@ -250,7 +250,10 @@ class _HomeGaugeSheetState extends ConsumerState<_HomeGaugeSheet> {
                         return SiphoListRow(
                           title: e.title.isEmpty ? e.category : e.title,
                           subtitle: '$date · ${e.category}',
-                          trailing: e.amount.format(locale),
+                          trailing: Money(
+                            cents: e.mainCents,
+                            currency: user.currency,
+                          ).format(locale),
                           showChevron: true,
                           onTap: () => _editExpense(e),
                         );
